@@ -30,7 +30,7 @@ describe("Phase 3I-X2: Cross-Session Isolation & Security Hardening Migration (S
     expect(sql).toContain("REVOKE INSERT, UPDATE, DELETE ON public.exam_heartbeats FROM PUBLIC, anon, authenticated");
   });
 
-  test("student_questions view has security_barrier and masks correct_answer during active sessions", () => {
+  test("student_questions view has security_barrier and masks correct_answer during live sessions", () => {
     const sql = readFileSync(sqlPath, "utf-8");
     expect(sql).toContain("CREATE OR REPLACE VIEW public.student_questions");
     expect(sql).toContain("WITH (security_barrier = true)");
