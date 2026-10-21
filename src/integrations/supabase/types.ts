@@ -16,6 +16,7 @@ export type Database = {
           session_id: string;
           risk_score: number | null;
           risk_level: string | null;
+          participant_token_hash?: string | null;
         };
         Insert: {
           id?: string;
@@ -24,6 +25,7 @@ export type Database = {
           session_id: string;
           risk_score?: number | null;
           risk_level?: string | null;
+          participant_token_hash?: string | null;
         };
         Update: {
           id?: string;
@@ -32,6 +34,7 @@ export type Database = {
           session_id?: string;
           risk_score?: number | null;
           risk_level?: string | null;
+          participant_token_hash?: string | null;
         };
         Relationships: [
           {
@@ -574,9 +577,78 @@ export type Database = {
       };
     };
     Views: {
-      [_ in never]: never;
+      student_questions: {
+        Row: {
+          id: string;
+          session_id: string;
+          type: Database["public"]["Enums"]["question_type"];
+          title: string;
+          options: Json;
+          order_index: number;
+          image_url: string | null;
+          points: number;
+          marks: number;
+          correct_answer: string | null;
+        };
+      };
     };
     Functions: {
+      join_session: {
+        Args: {
+          p_session_code: string;
+          p_student_name: string;
+        };
+        Returns: {
+          participant_id: string;
+          session_id: string;
+          participant_token: string;
+        };
+      };
+      record_exam_integrity_event: {
+        Args: {
+          p_participant_id: string;
+          p_session_id: string;
+          p_participant_token: string;
+          p_event_type: string;
+          p_question_id?: string | null;
+          p_duration_seconds?: number | null;
+          p_client_metadata?: Json;
+        };
+        Returns: Json;
+      };
+      record_exam_heartbeat: {
+        Args: {
+          p_participant_id: string;
+          p_session_id: string;
+          p_participant_token: string;
+          p_latency_ms?: number | null;
+          p_downlink_mbps?: number | null;
+          p_connection_type?: string;
+        };
+        Returns: Json;
+      };
+      submit_response: {
+        Args: {
+          p_participant_id: string;
+          p_session_id: string;
+          p_participant_token: string;
+          p_question_id: string;
+          p_answer: string;
+          p_image_url?: string | null;
+        };
+        Returns: Json;
+      };
+      get_participant_responses: {
+        Args: {
+          p_participant_id: string;
+          p_session_id: string;
+          p_participant_token: string;
+        };
+        Returns: {
+          question_id: string;
+          answer: string;
+        }[];
+      };
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"];

@@ -86,6 +86,13 @@ function JoinPage() {
     return "";
   });
   const [participantId, setParticipantId] = useState<string | null>(null);
+  const [participantToken, setParticipantToken] = useState<string | null>(() => {
+    try {
+      return sessionStorage.getItem(`kctpulse-token-${upperCode}`) || null;
+    } catch {
+      return null;
+    }
+  });
 
   // Auto-populate identity if authenticated student or if auth finishes initializing
   useEffect(() => {
@@ -166,6 +173,7 @@ function JoinPage() {
   } = useExamIntegrity({
     sessionId: session?.id ?? "",
     participantId,
+    participantToken,
     isExam: !isTestCompleted && !!session?.is_exam,
     currentQuestionId: question?.id ?? null,
     settings: {
@@ -251,15 +259,15 @@ function JoinPage() {
     if (session?.all_active) {
       setQuestion(null);
       (async () => {
-        const { data, error } = await supabase
-          .from("questions")
+        const { data, error } = await (supabase as any)
+          .from("student_questions")
           .select("id,type,title,options,image_url,question_type,points")
           .eq("session_id", session.id)
           .order("order_index");
         if (error) {
           console.error("Error fetching all questions:", error);
-          const { data: fbData } = await supabase
-            .from("questions")
+          const { data: fbData } = await (supabase as any)
+            .from("student_questions")
             .select("id,type,title,options,image_url,question_type,points")
             .eq("session_id", session.id)
             .order("order_index");
@@ -275,14 +283,14 @@ function JoinPage() {
     if (activeIds.length > 1) {
       setQuestion(null);
       (async () => {
-        const { data, error } = await supabase
-          .from("questions")
+        const { data, error } = await (supabase as any)
+          .from("student_questions")
           .select("id,type,title,options,image_url,question_type,points")
           .in("id", activeIds);
         if (error) {
           console.error("Error fetching active questions:", error);
-          const { data: fbData } = await supabase
-            .from("questions")
+          const { data: fbData } = await (supabase as any)
+            .from("student_questions")
             .select("id,type,title,options,image_url,question_type,points")
             .in("id", activeIds);
           if (fbData) setAllQuestions(fbData as unknown as Question[]);
@@ -303,15 +311,15 @@ function JoinPage() {
     }
     setAllQuestions([]);
     (async () => {
-      const { data, error } = await supabase
-        .from("questions")
+      const { data, error } = await (supabase as any)
+        .from("student_questions")
         .select("id,type,title,options,image_url,question_type,marks,points")
         .eq("id", singleActiveId)
         .maybeSingle();
       if (error) {
         console.error("Error fetching single question:", error);
-        const { data: fbData } = await supabase
-          .from("questions")
+        const { data: fbData } = await (supabase as any)
+          .from("student_questions")
           .select("id,type,title,options,image_url,question_type,points")
           .eq("id", singleActiveId)
           .maybeSingle();
@@ -426,9 +434,16 @@ function JoinPage() {
     const saved = localStorage.getItem(`kctpulse-${session.id}`);
     if (saved) {
       const parsed = JSON.parse(saved) as { id: string; name: string };
-      // Verify if the participant still exists in the database to prevent foreign key errors
+      const storedToken =
+        participantToken ||
+        sessionStorage.getItem(`kctpulse-token-${session.id}`) ||
+        sessionStorage.getItem(`kctpulse-token-${upperCode}`);
+
       (async () => {
         try {
+          if (storedToken) {
+            setParticipantToken(storedToken);
+          }
           const { data, error } = await supabase
             .from("participants")
             .select("id, name")
@@ -442,22 +457,24 @@ function JoinPage() {
           } else {
             console.warn("Stale participant ID found in localStorage. Clearing.");
             localStorage.removeItem(`kctpulse-${session.id}`);
+            sessionStorage.removeItem(`kctpulse-token-${session.id}`);
+            sessionStorage.removeItem(`kctpulse-token-${upperCode}`);
             setParticipantId(null);
+            setParticipantToken(null);
             setName("");
           }
         } catch (e) {
           console.error("Error verifying participant ID:", e);
-          // Fallback to restore in case of network issues so we don't lock students out
           setParticipantId(parsed.id);
           setName(parsed.name);
         }
       })();
     }
-  }, [session?.id]);
+  }, [session?.id, upperCode]);
 
   // Load existing database submissions for this participant to prevent reload duplicate submissions
   useEffect(() => {
-    if (!participantId) return;
+    if (!participantId || !session?.id) return;
     const activeIds = session?.active_question_ids || [];
     const questionIds = [
       session?.current_question_id,
@@ -467,25 +484,36 @@ function JoinPage() {
 
     if (questionIds.length === 0) return;
 
-    (async () => {
-      const { data, error } = await supabase
-        .from("responses")
-        .select("question_id,answer")
-        .eq("participant_id", participantId)
-        .in("question_id", questionIds);
+    const token =
+      participantToken ||
+      sessionStorage.getItem(`kctpulse-token-${session.id}`) ||
+      sessionStorage.getItem(`kctpulse-token-${upperCode}`);
 
-      if (!error && data) {
-        const answeredIds = data.map((r) => r.question_id);
-        setSubmittedFor(new Set(answeredIds));
-        setSubmittedAnswers(Object.fromEntries(data.map((r) => [r.question_id, r.answer ?? ""])));
-        if (allQuestions.length > 0 && allQuestions.every((q) => answeredIds.includes(q.id))) {
-          setAllQuestionsComplete(true);
-        } else {
-          setAllQuestionsComplete(false);
+    if (!token) return;
+
+    (async () => {
+      try {
+        const { data, error } = await (supabase.rpc as any)("get_participant_responses", {
+          p_participant_id: participantId,
+          p_session_id: session.id,
+          p_participant_token: token,
+        });
+
+        if (!error && data) {
+          const answeredIds = data.map((r: any) => r.question_id);
+          setSubmittedFor(new Set(answeredIds));
+          setSubmittedAnswers(Object.fromEntries(data.map((r: any) => [r.question_id, r.answer ?? ""])));
+          if (allQuestions.length > 0 && allQuestions.every((q) => answeredIds.includes(q.id))) {
+            setAllQuestionsComplete(true);
+          } else {
+            setAllQuestionsComplete(false);
+          }
         }
+      } catch (err) {
+        console.error("Failed to fetch participant responses via RPC:", err);
       }
     })();
-  }, [participantId, question?.id, allQuestions.length, session]);
+  }, [participantId, question?.id, allQuestions.length, session, participantToken, upperCode]);
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -513,11 +541,10 @@ function JoinPage() {
     }
 
     setJoining(true);
-    const { data, error } = await supabase
-      .from("participants")
-      .insert({ session_id: session.id, name: cleanName })
-      .select("id")
-      .single();
+    const { data, error } = await (supabase.rpc as any)("join_session", {
+      p_session_code: upperCode,
+      p_student_name: cleanName,
+    });
     setJoining(false);
 
     if (error || !data) {
@@ -525,13 +552,23 @@ function JoinPage() {
       return;
     }
 
-    setParticipantId(data.id);
+    const newId = data.participant_id;
+    const newToken = data.participant_token;
+
+    setParticipantId(newId);
+    setParticipantToken(newToken);
     setName(cleanName);
     localStorage.setItem("kctpulse_student_name", cleanName);
     localStorage.setItem(
       `kctpulse-${session.id}`,
-      JSON.stringify({ id: data.id, name: cleanName }),
+      JSON.stringify({ id: newId, name: cleanName }),
     );
+    try {
+      sessionStorage.setItem(`kctpulse-token-${session.id}`, newToken);
+      sessionStorage.setItem(`kctpulse-token-${upperCode}`, newToken);
+    } catch {
+      // ignore
+    }
   };
 
   const [responseFile, setResponseFile] = useState<File | null>(null);
@@ -557,17 +594,30 @@ function JoinPage() {
     const targetQ = qid ? (allQuestions.find((q) => q.id === qid) ?? question) : question;
     const targetAnswer = ans ?? answer;
     if (!targetQ || !participantId || !targetAnswer.trim()) return;
+
+    const token =
+      participantToken ||
+      sessionStorage.getItem(`kctpulse-token-${session?.id}`) ||
+      sessionStorage.getItem(`kctpulse-token-${upperCode}`);
+
+    if (!token) {
+      toast.error("Session token missing. Please re-join the session.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       let image_url = null;
       if (!qid && responseFile) {
         image_url = await uploadResponseImage(responseFile);
       }
-      const { error } = await supabase.from("responses").insert({
-        question_id: targetQ.id,
-        participant_id: participantId,
-        answer: targetAnswer.trim(),
-        image_url,
+      const { error } = await (supabase.rpc as any)("submit_response", {
+        p_participant_id: participantId,
+        p_session_id: session?.id,
+        p_participant_token: token,
+        p_question_id: targetQ.id,
+        p_answer: targetAnswer.trim(),
+        p_image_url: image_url,
       });
       if (error) throw error;
       setSubmittedFor((prev) => new Set([...prev, targetQ.id]));
@@ -586,7 +636,17 @@ function JoinPage() {
 
   const handleSubmitAll = async () => {
     if (submitting) return;
-    if (!participantId) return;
+    if (!participantId || !session?.id) return;
+
+    const token =
+      participantToken ||
+      sessionStorage.getItem(`kctpulse-token-${session.id}`) ||
+      sessionStorage.getItem(`kctpulse-token-${upperCode}`);
+
+    if (!token) {
+      toast.error("Session token missing. Please re-join the session.");
+      return;
+    }
 
     const pendingQuestions = allQuestions.filter((q) => !submittedFor.has(q.id));
     const missingQuestions = pendingQuestions.filter((q) => !(answerMap[q.id] ?? "").trim());
@@ -613,16 +673,18 @@ function JoinPage() {
     setUnansweredQuestionIds(new Set());
     setSubmitting(true);
     try {
-      const { error } = await supabase.from("responses").insert(
-        responses.map(({ question, answer }) => ({
-          question_id: question.id,
-          participant_id: participantId,
-          answer,
-          image_url: null,
-        })),
-      );
+      for (const { question, answer } of responses) {
+        const { error } = await (supabase.rpc as any)("submit_response", {
+          p_participant_id: participantId,
+          p_session_id: session.id,
+          p_participant_token: token,
+          p_question_id: question.id,
+          p_answer: answer,
+          p_image_url: null,
+        });
 
-      if (error) throw error;
+        if (error) throw error;
+      }
 
       setSubmittedFor(
         (prev) => new Set([...prev, ...responses.map(({ question }) => question.id)]),

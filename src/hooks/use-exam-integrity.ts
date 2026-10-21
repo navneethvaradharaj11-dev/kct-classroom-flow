@@ -5,6 +5,7 @@ import { toast } from "sonner";
 interface UseExamIntegrityProps {
   sessionId: string;
   participantId: string | null;
+  participantToken?: string | null;
   isExam: boolean;
   currentQuestionId: string | null;
   settings?: {
@@ -17,6 +18,7 @@ interface UseExamIntegrityProps {
 export function useExamIntegrity({
   sessionId,
   participantId,
+  participantToken = null,
   isExam,
   currentQuestionId,
   settings = {
@@ -39,18 +41,18 @@ export function useExamIntegrity({
   const blurStartRef = useRef<number | null>(null);
   const lastHeartbeatRef = useRef<number>(Date.now());
 
-  // Log an integrity event to Supabase
+  // Log an integrity event via secure RPC
   const logEvent = async (eventType: string, durationSeconds?: number, metadata: any = {}) => {
     if (!participantId || !isExam) return;
 
-    const event = {
-      session_id: sessionId,
-      participant_id: participantId,
-      event_type: eventType,
-      question_id: currentQuestionId,
-      timestamp: new Date().toISOString(),
-      duration_seconds: durationSeconds ?? null,
-      client_metadata: {
+    const eventPayload = {
+      p_session_id: sessionId,
+      p_participant_id: participantId,
+      p_participant_token: participantToken || "",
+      p_event_type: eventType,
+      p_question_id: currentQuestionId,
+      p_duration_seconds: durationSeconds ?? null,
+      p_client_metadata: {
         ...metadata,
         userAgent: navigator.userAgent,
         viewport: `${window.innerWidth}x${window.innerHeight}`,
@@ -61,13 +63,13 @@ export function useExamIntegrity({
       // Store in local storage queue if offline
       const queueKey = `exam-offline-events-${sessionId}`;
       const queue = JSON.parse(localStorage.getItem(queueKey) || "[]");
-      queue.push(event);
+      queue.push(eventPayload);
       localStorage.setItem(queueKey, JSON.stringify(queue));
       return;
     }
 
     try {
-      await (supabase as any).from("exam_integrity_events").insert(event);
+      await (supabase.rpc as any)("record_exam_integrity_event", eventPayload);
     } catch (err) {
       console.error("Failed to log integrity event:", err);
     }
@@ -75,18 +77,21 @@ export function useExamIntegrity({
 
   // Sync offline events queue
   const syncOfflineEvents = async () => {
-    if (!participantId) return;
+    if (!participantId || !participantToken) return;
     const queueKey = `exam-offline-events-${sessionId}`;
     const queue = JSON.parse(localStorage.getItem(queueKey) || "[]");
     if (queue.length === 0) return;
 
     try {
-      const { error } = await (supabase as any).from("exam_integrity_events").insert(queue);
-      if (!error) {
-        localStorage.removeItem(queueKey);
-        toast.success("Synchronized offline integrity events with server.");
-        logEvent("CONNECTION_RESTORED", undefined, { syncedCount: queue.length });
+      for (const item of queue) {
+        await (supabase.rpc as any)("record_exam_integrity_event", {
+          ...item,
+          p_participant_token: participantToken,
+        });
       }
+      localStorage.removeItem(queueKey);
+      toast.success("Synchronized offline integrity events with server.");
+      logEvent("CONNECTION_RESTORED", undefined, { syncedCount: queue.length });
     } catch (err) {
       console.error("Failed to sync offline events:", err);
     }
@@ -333,12 +338,13 @@ export function useExamIntegrity({
       setConnectionType(type);
 
       try {
-        const { error } = await (supabase as any).from("exam_heartbeats").insert({
-          session_id: sessionId,
-          participant_id: participantId,
-          latency_ms: latency, // send last measured latency
-          downlink_mbps: down,
-          connection_type: type,
+        const { error } = await (supabase.rpc as any)("record_exam_heartbeat", {
+          p_session_id: sessionId,
+          p_participant_id: participantId,
+          p_participant_token: participantToken || "",
+          p_latency_ms: latency,
+          p_downlink_mbps: down,
+          p_connection_type: type,
         });
 
         if (!error) {

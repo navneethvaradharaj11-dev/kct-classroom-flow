@@ -56,13 +56,16 @@ describe("developer passkey retirement: client source", () => {
     expect(hits).toEqual([]);
   });
 
-  test("both developer pages use the admin access gate", () => {
-    for (const page of ["developer.tsx", "developer-waf.tsx"]) {
+  test("developer pages use the admin access gate and legacy redirect is safe", () => {
+    for (const page of [join("_authenticated", "dashboard.developer.tsx"), "developer-waf.tsx"]) {
       const code = read(join(SRC, "routes", page));
       expect(code).toContain("checkDeveloperAccess");
       expect(code).toContain("clearLegacyDeveloperStorage");
       expect(code).not.toMatch(/type="password"[\s\S]{0,200}Developer Password/);
     }
+
+    const legacyCode = read(join(SRC, "routes", "developer.tsx"));
+    expect(legacyCode).toContain('redirect({ to: "/dashboard/developer" })');
   });
 });
 
