@@ -48,7 +48,9 @@ const DENY = "raiseexception'accessdenied:unauthorizeddeveloperrequest'";
 function normalize(body: string): string {
   let s = body
     .replace(/[0-9a-f]{64}/gi, "<hash>")
-    .split("\n")
+    // Split on CRLF too: on Windows checkouts with core.autocrlf, a trailing "\r" stops
+    // the comment pattern from matching and the comparison fails spuriously.
+    .split(/\r?\n/)
     .map((l) => l.replace(/--.*$/, ""))
     .join(" ")
     .toLowerCase()
