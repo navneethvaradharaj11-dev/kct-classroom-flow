@@ -15,13 +15,32 @@ const ALLOWED_ORIGINS = new Set([
 ]);
 
 /**
- * Validates whether an incoming request origin is allowed.
+ * Origins of the current Vercel deployment, from Vercel's system environment variables
+ * (hostnames without a scheme). Suffix matches such as "*.vercel.app" would admit any
+ * site anyone deploys on Vercel, so only this deployment's own addresses are added.
  */
-export function isAllowedOrigin(origin: string | null): boolean {
+function deploymentOrigins(env: Record<string, string | undefined>): string[] {
+  return [env.VERCEL_URL, env.VERCEL_BRANCH_URL, env.VERCEL_PROJECT_PRODUCTION_URL]
+    .map((host) => (host ?? "").trim().toLowerCase())
+    .filter((host) => /^[a-z0-9.-]+$/.test(host))
+    .map((host) => `https://${host}`);
+}
+
+function runtimeEnv(): Record<string, string | undefined> {
+  return typeof process !== "undefined" && process.env ? process.env : {};
+}
+
+/**
+ * Validates whether an incoming request origin is allowed: the production site, local
+ * development servers, or this deployment's own Vercel URLs. Comparison is exact.
+ */
+export function isAllowedOrigin(
+  origin: string | null,
+  env: Record<string, string | undefined> = runtimeEnv(),
+): boolean {
   if (!origin) return true; // Same-origin request
   if (ALLOWED_ORIGINS.has(origin)) return true;
-  if (origin.endsWith(".lovable.app") || origin.endsWith(".vercel.app")) return true;
-  return false;
+  return deploymentOrigins(env).includes(origin.toLowerCase());
 }
 
 /**
