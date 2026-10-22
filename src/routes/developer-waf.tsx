@@ -35,7 +35,10 @@ import {
   checkDeveloperAccess,
   clearLegacyDeveloperStorage,
   DEVELOPER_ACCESS_MESSAGES,
+  type DeveloperAccessDecision,
+  type DeveloperAccessReason,
 } from "@/lib/developer-access";
+import { EmailVerificationPanel } from "@/components/developer/email-verification-panel";
 import { isSupabaseServerDown, setSupabaseServerDown } from "@/lib/server-down-guard";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -58,6 +61,7 @@ function WafMonitorDashboard() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [checkingAccess, setCheckingAccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [accessReason, setAccessReason] = useState<DeveloperAccessReason | null>(null);
   const [mounted, setMounted] = useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -105,17 +109,24 @@ function WafMonitorDashboard() {
 
   // Access requires a verified @kct.ac.in Firebase account with the admin role. This is a
   // UI gate; the WAF RPCs re-check public.is_platform_admin() in the database.
-  const verifyDeveloperAccess = async (opts: { silent?: boolean } = {}) => {
+  // `decision` is a result the email-verification re-check already produced.
+  const verifyDeveloperAccess = async (
+    opts: { silent?: boolean; decision?: DeveloperAccessDecision } = {},
+  ) => {
     setCheckingAccess(true);
     try {
-      const decision = await checkDeveloperAccess();
+      const decision = opts.decision ?? (await checkDeveloperAccess());
       if (decision.allowed) {
         setErrorMsg("");
+        setAccessReason(null);
         setIsAuthenticated(true);
         return;
       }
       setIsAuthenticated(false);
-      if (!opts.silent) setErrorMsg(DEVELOPER_ACCESS_MESSAGES[decision.reason]);
+      if (!opts.silent) {
+        setErrorMsg(DEVELOPER_ACCESS_MESSAGES[decision.reason]);
+        setAccessReason(decision.reason);
+      }
     } finally {
       setCheckingAccess(false);
     }
@@ -294,6 +305,11 @@ function WafMonitorDashboard() {
               <p className="text-xs font-semibold text-destructive mt-1 text-center animate-shake">
                 {errorMsg}
               </p>
+            )}
+            {accessReason === "email_unverified" && (
+              <EmailVerificationPanel
+                onVerified={(decision) => verifyDeveloperAccess({ decision })}
+              />
             )}
             <Button
               type="button"

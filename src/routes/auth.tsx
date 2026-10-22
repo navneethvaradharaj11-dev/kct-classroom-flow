@@ -106,23 +106,14 @@ function AuthPage() {
       console.error("Failed to sync user profile in database:", error);
       toast.error("Database sync failed: " + error.message);
     }
-    let currentRole = "faculty";
-    const { data: roleExists } = await supabase
+    // Roles are granted by administrators only; the browser never creates or changes one.
+    // A user without a role row is recorded as faculty, the column's default role.
+    const { data: roleRow } = await supabase
       .from("user_roles")
       .select("role")
       .eq("user_id", user.uid)
       .maybeSingle();
-    if (!roleExists) {
-      const { error: roleErr } = await supabase.from("user_roles").insert({
-        user_id: user.uid,
-        role: "faculty",
-      });
-      if (roleErr) {
-        console.error("Failed to sync user role in database:", roleErr);
-      }
-    } else {
-      currentRole = roleExists.role;
-    }
+    const currentRole = roleRow?.role ?? "faculty";
     // Record login entry in login_logs
     await logUserLogin({ uid: user.uid, email: user.email }, currentRole);
   };

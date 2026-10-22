@@ -91,7 +91,10 @@ import {
   checkDeveloperAccess,
   clearLegacyDeveloperStorage,
   DEVELOPER_ACCESS_MESSAGES,
+  type DeveloperAccessDecision,
+  type DeveloperAccessReason,
 } from "@/lib/developer-access";
+import { EmailVerificationPanel } from "@/components/developer/email-verification-panel";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { toast } from "sonner";
 import {
@@ -332,6 +335,7 @@ function DeveloperDashboard() {
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [selectedSessionForModal, setSelectedSessionForModal] = useState<SessionRow | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
+  const [accessReason, setAccessReason] = useState<DeveloperAccessReason | null>(null);
   const [failedAttempts, setFailedAttempts] = useState<FailedAttemptRecord[]>([]);
   const [isServerDown, setIsServerDown] = useState(false);
   const [activeSection, setActiveSection] = useState<AdminSection>("dashboard");
@@ -950,18 +954,23 @@ function DeveloperDashboard() {
   // Developer access requires a verified @kct.ac.in Firebase account with the admin role.
   // This is a UI gate; every developer RPC re-checks public.is_platform_admin() in the
   // database. The shared developer passkey is retired and accepted nowhere.
-  const verifyDeveloperAccess = async (opts: { silent?: boolean } = {}) => {
+  // `decision` is a result the email-verification re-check already produced.
+  const verifyDeveloperAccess = async (
+    opts: { silent?: boolean; decision?: DeveloperAccessDecision } = {},
+  ) => {
     setCheckingAccess(true);
     try {
-      const decision = await checkDeveloperAccess();
+      const decision = opts.decision ?? (await checkDeveloperAccess());
       if (decision.allowed) {
         setErrorMsg("");
+        setAccessReason(null);
         setIsAuthenticated(true);
         return;
       }
       setIsAuthenticated(false);
       if (!opts.silent) {
         setErrorMsg(DEVELOPER_ACCESS_MESSAGES[decision.reason]);
+        setAccessReason(decision.reason);
         if (decision.reason === "not_admin" || decision.reason === "email_domain") {
           recordFailedAttempt();
         }
@@ -1796,6 +1805,11 @@ function DeveloperDashboard() {
               <p className="text-xs font-semibold text-destructive mt-1 text-center animate-shake">
                 {errorMsg}
               </p>
+            )}
+            {accessReason === "email_unverified" && (
+              <EmailVerificationPanel
+                onVerified={(decision) => verifyDeveloperAccess({ decision })}
+              />
             )}
             <Button
               type="button"
