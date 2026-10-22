@@ -83,5 +83,9 @@ export function sendDeveloperVerificationEmail(): Promise<SendVerificationResult
     typeof window === "undefined"
       ? undefined
       : verificationActionCodeSettings(window.location.origin);
-  return sendVerificationEmail(auth.currentUser, (user) => sendEmailVerification(user, settings));
+  return sendVerificationEmail(
+    auth.currentUser,
+    (user) => sendEmailVerification(user, settings),
+    settings ? (user) => sendEmailVerification(user) : undefined,
+  );
 }

@@ -160,6 +160,52 @@ describe("sendVerificationEmail", () => {
       expect(message).not.toContain("oobCode");
     }
   });
+
+  test("retries once without a return link when Firebase rejects the site address", async () => {
+    for (const code of [
+      "auth/unauthorized-continue-uri",
+      "auth/invalid-continue-uri",
+      "auth/missing-continue-uri",
+    ]) {
+      const { user } = fakeUser({ verifiedOnServer: false });
+      const send = mock(async () => {
+        throw firebaseError(code);
+      });
+      const sendWithoutReturnLink = mock(async () => {});
+      expect(await sendVerificationEmail(user, send, sendWithoutReturnLink)).toEqual({ ok: true });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(sendWithoutReturnLink).toHaveBeenCalledTimes(1);
+      expect(sendWithoutReturnLink).toHaveBeenCalledWith(user);
+    }
+  });
+
+  test("reports the retry's own failure", async () => {
+    const { user } = fakeUser({ verifiedOnServer: false });
+    const result = await sendVerificationEmail(
+      user,
+      async () => {
+        throw firebaseError("auth/unauthorized-continue-uri");
+      },
+      async () => {
+        throw firebaseError("auth/too-many-requests");
+      },
+    );
+    expect(result).toEqual({ ok: false, reason: "too_many_requests" });
+  });
+
+  test("does not retry for any other failure", async () => {
+    const { user } = fakeUser({ verifiedOnServer: false });
+    const sendWithoutReturnLink = mock(async () => {});
+    const result = await sendVerificationEmail(
+      user,
+      async () => {
+        throw firebaseError("auth/network-request-failed");
+      },
+      sendWithoutReturnLink,
+    );
+    expect(result).toEqual({ ok: false, reason: "network" });
+    expect(sendWithoutReturnLink).not.toHaveBeenCalled();
+  });
 });
 
 // ─── verificationActionCodeSettings ──────────────────────────────────────────
@@ -286,6 +332,17 @@ describe("recheckDeveloperVerification", () => {
     for (const status of ["signed_out", "refresh_failed", "unverified"] as const) {
       expect(VERIFICATION_RECHECK_MESSAGES[status].length).toBeGreaterThan(10);
     }
+  });
+
+  test("an expired or revoked session stays denied without a role lookup", async () => {
+    const lookupAdminRole = mock(async () => true);
+    for (const code of ["auth/user-token-expired", "auth/user-disabled"]) {
+      const { user } = fakeUser({ verifiedOnServer: true, reloadError: firebaseError(code) });
+      expect(await recheckDeveloperVerification({ user, lookupAdminRole })).toEqual({
+        status: "refresh_failed",
+      });
+    }
+    expect(lookupAdminRole).not.toHaveBeenCalled();
   });
 });
 
