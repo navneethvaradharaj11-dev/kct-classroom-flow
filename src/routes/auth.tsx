@@ -20,6 +20,7 @@ import { logUserLogin } from "@/lib/login-logger";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ContactUsModal } from "@/components/contact-us-modal";
 import { formatDisplayName } from "@/lib/utils";
+import { authErrorCode, describeAuthError } from "@/lib/auth-errors";
 import {
   signInWithPopup,
   GoogleAuthProvider,
@@ -104,7 +105,7 @@ function AuthPage() {
     });
     if (error) {
       console.error("Failed to sync user profile in database:", error);
-      toast.error("Database sync failed: " + error.message);
+      toast.error("Signed in, but your profile details couldn't be saved. Please try again later.");
     }
     let currentRole = "faculty";
     const { data: roleExists } = await supabase
@@ -144,9 +145,15 @@ function AuthPage() {
         toast.success("Signed in successfully via Magic Link!");
         navigate({ to: "/dashboard" });
       }
-    } catch (err: any) {
-      console.error("Email link sign-in error:", err);
-      toast.error(err?.message || "Failed to sign in with email link. The link may have expired or already been used.");
+    } catch (err) {
+      // Log the code only: Firebase errors can carry account details in customData.
+      console.warn("[auth] Email link sign-in failed:", authErrorCode(err) || "unknown error");
+      toast.error(
+        describeAuthError(
+          err,
+          "Couldn't sign in with this link. It may have expired or already been used.",
+        ),
+      );
       setIsVerifyingLink(false);
       setNeedsEmailConfirmation(false);
     }
@@ -202,7 +209,7 @@ function AuthPage() {
         navigate({ to: "/dashboard" });
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Google sign-in failed");
+      toast.error(describeAuthError(err, "Google sign-in failed. Please try again."));
       setLoading(false);
     }
   };
@@ -227,7 +234,7 @@ function AuthPage() {
         navigate({ to: "/dashboard" });
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Microsoft sign-in failed");
+      toast.error(describeAuthError(err, "Microsoft sign-in failed. Please try again."));
       setLoading(false);
     }
   };
@@ -257,7 +264,7 @@ function AuthPage() {
         navigate({ to: "/dashboard" });
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Authentication failed");
+      toast.error(describeAuthError(err, "Sign-in failed. Please try again."));
       setLoading(false);
     }
   };
@@ -276,9 +283,10 @@ function AuthPage() {
       setMagicLinkSent(true);
       setMagicLinkEmail(targetEmail);
       toast.success(`Magic sign-in link sent to ${targetEmail}`);
-    } catch (err: any) {
-      console.error("Failed to send magic link:", err);
-      toast.error(err?.message || "Failed to send magic sign-in link. Please check Firebase configuration.");
+    } catch (err) {
+      // Log the code only: Firebase errors can carry account details in customData.
+      console.warn("[auth] Sending the sign-in link failed:", authErrorCode(err) || "unknown error");
+      toast.error(describeAuthError(err, "Couldn't send the sign-in link. Please try again."));
     } finally {
       setLoading(false);
     }
