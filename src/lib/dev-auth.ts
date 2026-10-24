@@ -4,7 +4,7 @@
  * password is never stored in the client-side JavaScript bundle.
  */
 
-// SHA-256 hash of the developer panel password ("Pulse_2026").
+// SHA-256 hash of the developer panel password.
 const DEV_PASSWORD_HASH = "986537071123a92dcadc6617b5679c4c67cf1f0a00adf3413904ff105b336de7";
 
 /**

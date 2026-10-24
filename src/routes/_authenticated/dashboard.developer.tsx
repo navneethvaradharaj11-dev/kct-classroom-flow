@@ -1030,10 +1030,10 @@ function DeveloperDashboard() {
       // 5. Fetch Profiles (using secure developer RPC, falling back to direct query)
       let profRows: ProfileRow[] = [];
       try {
-        // dev_passkey is omitted (it defaults to NULL and is ignored by the database).
-        const { data: rpcProfiles, error: rpcErr } = await supabase.rpc(
+        // dev_passkey is null (it defaults to NULL and is ignored by the database).
+        const { data: rpcProfiles, error: rpcErr } = await (supabase.rpc as any)(
           "get_developer_faculty_profiles",
-          {},
+          { dev_passkey: null },
         );
 
         if (!rpcErr && rpcProfiles && Array.isArray(rpcProfiles)) {
