@@ -106,3 +106,4 @@ export const conversationalGreetingsKnowledge: KnowledgeItem[] = [
     relatedTopics: ["kb-platform-overview", "kb-faculty-workflows"],
   },
 ];
+

@@ -105,3 +105,4 @@ export const departmentCurriculaKnowledge: KnowledgeItem[] = [
     relatedTopics: ["kb-question-types", "kb-session-management"],
   },
 ];
+
