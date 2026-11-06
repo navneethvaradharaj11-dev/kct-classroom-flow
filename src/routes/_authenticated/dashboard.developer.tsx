@@ -71,6 +71,7 @@ import { auth } from "@/lib/firebase";
 import { autoDraftStaleSessions, purgeEmptyTestSessions } from "@/lib/session-utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -113,6 +114,14 @@ import {
 } from "@/lib/token-tracker";
 import { downloadMLDatasetCSV, syncMLDatasetToDatabase } from "@/lib/ml-dataset-exporter";
 import { isSupabaseServerDown, setSupabaseServerDown } from "@/lib/server-down-guard";
+import {
+  isAccountVerified,
+  verifyAccount,
+  unverifyAccount,
+  getAccountVerificationDetails,
+  subscribeToAccountVerificationChanges,
+  type AccountVerificationRecord,
+} from "@/lib/account-verification";
 import {
   AdminSection,
   CustomDateRange,
@@ -357,6 +366,10 @@ function DeveloperDashboard() {
   const [isServerDown, setIsServerDown] = useState(false);
   const [activeSection, setActiveSection] = useState<AdminSection>("dashboard");
   const [facultySubTab, setFacultySubTab] = useState<"overview" | "list" | "breakdown">("overview");
+  const [activitySubTab, setActivitySubTab] = useState<"telemetry" | "verification">("telemetry");
+  const [verificationFilter, setVerificationFilter] = useState<"all" | "pending" | "verified">("all");
+  const [verificationSearchQuery, setVerificationSearchQuery] = useState("");
+  const [verificationRegistryVersion, setVerificationRegistryVersion] = useState(0);
   const [securitySubTab, setSecuritySubTab] = useState<"overview" | "failed_attempts" | "logins" | "waf">("overview");
   const [healthSubTab, setHealthSubTab] = useState<"infrastructure" | "ai_services" | "tokens">("infrastructure");
   const [questionsSubTab, setQuestionsSubTab] = useState<"management" | "analytics">("management");
@@ -2063,6 +2076,135 @@ function DeveloperDashboard() {
     });
   }, [uniqueCreators, searchQuery, sessions, profiles, facultyNameOverrides]);
 
+  // Listen for account verification updates across tabs and local events
+  useEffect(() => {
+    const unsub = subscribeToAccountVerificationChanges(() => {
+      setVerificationRegistryVersion((v) => v + 1);
+    });
+    return () => unsub();
+  }, []);
+
+  // Institutional Accounts Collection for Verification Suite
+  const institutionalAccounts = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        uid: string;
+        name: string;
+        email: string;
+        avatarUrl?: string | null;
+        createdAt?: string | null;
+        sessionCount: number;
+        isVerified: boolean;
+        verifiedRecord: AccountVerificationRecord | null;
+      }
+    >();
+
+    // 1. From profiles
+    for (const p of profiles) {
+      const email = p.email || "";
+      const verified = isAccountVerified(p.id, email);
+      const sessionCount = sessions.filter((s) => s.creator_id === p.id).length;
+      map.set(p.id, {
+        uid: p.id,
+        name: formatDisplayName(p.full_name, email, p.id),
+        email,
+        avatarUrl: p.avatar_url,
+        createdAt: p.created_at,
+        sessionCount,
+        isVerified: verified,
+        verifiedRecord: getAccountVerificationDetails(p.id, email),
+      });
+    }
+
+    // 2. From creators
+    for (const c of uniqueCreators) {
+      if (!map.has(c.creator_id)) {
+        const info = getFacultyInfo(c.creator_id);
+        const email = info.email !== "No email synced" ? info.email : "";
+        const verified = isAccountVerified(c.creator_id, email);
+        map.set(c.creator_id, {
+          uid: c.creator_id,
+          name: info.name,
+          email,
+          avatarUrl: null,
+          createdAt: null,
+          sessionCount: c.count,
+          isVerified: verified,
+          verifiedRecord: getAccountVerificationDetails(c.creator_id, email),
+        });
+      }
+    }
+
+    // 3. From current authenticated user if not present
+    if (auth.currentUser && !map.has(auth.currentUser.uid)) {
+      const u = auth.currentUser;
+      const email = u.email || "";
+      const verified = isAccountVerified(u.uid, email, Boolean(u.emailVerified));
+      map.set(u.uid, {
+        uid: u.uid,
+        name: formatDisplayName(u.displayName, email, u.uid),
+        email,
+        avatarUrl: u.photoURL,
+        createdAt: u.metadata?.creationTime || null,
+        sessionCount: sessions.filter((s) => s.creator_id === u.uid).length,
+        isVerified: verified,
+        verifiedRecord: getAccountVerificationDetails(u.uid, email),
+      });
+    }
+
+    return Array.from(map.values());
+  }, [profiles, uniqueCreators, sessions, verificationRegistryVersion]);
+
+  const filteredVerificationAccounts = useMemo(() => {
+    return institutionalAccounts.filter((acc) => {
+      if (verificationFilter === "pending" && acc.isVerified) return false;
+      if (verificationFilter === "verified" && !acc.isVerified) return false;
+
+      if (verificationSearchQuery.trim()) {
+        const q = verificationSearchQuery.toLowerCase().trim();
+        const matchesName = acc.name.toLowerCase().includes(q);
+        const matchesEmail = acc.email.toLowerCase().includes(q);
+        const matchesUid = acc.uid.toLowerCase().includes(q);
+        if (!matchesName && !matchesEmail && !matchesUid) return false;
+      }
+
+      return true;
+    });
+  }, [institutionalAccounts, verificationFilter, verificationSearchQuery]);
+
+  const handleVerifyAccountAction = (uid: string, email: string, name: string) => {
+    verifyAccount(uid, email, "Developer Administrator");
+    setVerificationRegistryVersion((v) => v + 1);
+    const auditEntry: AuditLogItem = {
+      index: Date.now(),
+      id: `AUD-${Date.now().toString().slice(-4)}`,
+      tag: "AUTH",
+      type: "success",
+      msg: `[AUTH] Administrator verified institutional account: ${email || name} (${uid.slice(0, 8)}...)`,
+      timestamp: new Date().toLocaleTimeString(),
+      isoDate: new Date().toISOString(),
+    };
+    setAuditLogs((prev) => [auditEntry, ...prev]);
+    toast.success(`Account for ${name || email} successfully verified! Institutional profile updated.`);
+  };
+
+  const handleUnverifyAccountAction = (uid: string, name: string) => {
+    unverifyAccount(uid);
+    setVerificationRegistryVersion((v) => v + 1);
+    const auditEntry: AuditLogItem = {
+      index: Date.now(),
+      id: `AUD-${Date.now().toString().slice(-4)}`,
+      tag: "AUTH",
+      type: "warn",
+      msg: `[AUTH] Administrator revoked verification for: ${name} (${uid.slice(0, 8)}...)`,
+      timestamp: new Date().toLocaleTimeString(),
+      isoDate: new Date().toISOString(),
+    };
+    setAuditLogs((prev) => [auditEntry, ...prev]);
+    toast.info(`Verification revoked for ${name}.`);
+  };
+
   // Filtered Questions for Questions Tab & Type Filters
   const searchedQuestions = useMemo(() => {
     let result = filteredQuestionsByTime;
@@ -2371,7 +2513,7 @@ function DeveloperDashboard() {
                     {activeSection === "faculty" && "Faculty Management"}
                     {activeSection === "questions" && "Question Bank & Analytics"}
                     {activeSection === "submissions" && "Submissions & Responses"}
-                    {activeSection === "activity" && "Platform Activity & Telemetry"}
+                    {activeSection === "activity" && "Platform Activity & Account Verification"}
                     {activeSection === "security" && "Security & Access Control"}
                     {activeSection === "health" && "System Health & AI Services"}
                     {activeSection === "feedback" && "User Feedback"}
@@ -2405,7 +2547,7 @@ function DeveloperDashboard() {
                   {activeSection === "faculty" && "Faculty engagement directory, session assignments, and contact mapping overrides."}
                   {activeSection === "questions" && "Institutional questions bank, question format composition, and engagement types."}
                   {activeSection === "submissions" && "Live student submission stream and classroom response logs."}
-                  {activeSection === "activity" && "Audit log trace, administrative actions, and real-time platform telemetry."}
+                  {activeSection === "activity" && "Audit log trace, institutional account verification suite, and real-time platform telemetry."}
                   {activeSection === "security" && "Authentication logs, access control security, failed access attempts, and WAF events."}
                   {activeSection === "health" && "Database realtime connectivity, API latency, AI provider pools, and token telemetry."}
                   {activeSection === "feedback" && "Student and faculty feedback submissions and feature suggestions."}
@@ -3782,6 +3924,7 @@ function DeveloperDashboard() {
                             <th className="py-3 px-4">Email</th>
                             <th className="py-3 px-4">Creator ID</th>
                             <th className="py-3 px-4">Sessions</th>
+                            <th className="py-3 px-4">Verification</th>
                             <th className="py-3 px-4">Students</th>
                             <th className="py-3 px-4 text-right">Action</th>
                           </tr>
@@ -3789,7 +3932,7 @@ function DeveloperDashboard() {
                         <tbody className="divide-y divide-border/30">
                           {searchedFaculty.length === 0 ? (
                             <tr>
-                              <td colSpan={6} className="text-center py-10 text-muted-foreground">
+                              <td colSpan={7} className="text-center py-10 text-muted-foreground">
                                 <div className="flex flex-col items-center justify-center gap-2">
                                   <Users className="h-6 w-6 opacity-40 text-muted-foreground" />
                                   <span>No faculty found matching "{searchQuery}".</span>
@@ -3807,15 +3950,38 @@ function DeveloperDashboard() {
                           ) : (
                             searchedFaculty.map((item) => {
                             const info = getFacultyInfo(item.creator_id);
+                            const isVerified = isAccountVerified(item.creator_id, info.email);
                             return (
                               <tr key={item.creator_id} className="hover:bg-accent/30 transition-colors">
                                 <td className="py-3 px-4 font-bold text-foreground">{info.name}</td>
                                 <td className="py-3 px-4 text-muted-foreground font-mono text-[11px]">{info.email}</td>
                                 <td className="py-3 px-4 font-mono text-[10px] text-muted-foreground/70">{item.creator_id.slice(0, 10)}...</td>
                                 <td className="py-3 px-4 font-bold text-foreground">{item.count}</td>
+                                <td className="py-3 px-4">
+                                  <Badge
+                                    variant="outline"
+                                    className={
+                                      isVerified
+                                        ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30 text-[10px]"
+                                        : "bg-amber-500/10 text-amber-400 border-amber-500/30 text-[10px]"
+                                    }
+                                  >
+                                    {isVerified ? "Verified" : "Unverified"}
+                                  </Badge>
+                                </td>
                                 <td className="py-3 px-4 font-bold text-primary">{item.totalStudents}</td>
                                 <td className="py-3 px-4 text-right">
                                   <div className="flex items-center justify-end gap-1.5">
+                                    {!isVerified && (
+                                      <Button
+                                        size="sm"
+                                        onClick={() => handleVerifyAccountAction(item.creator_id, info.email, info.name)}
+                                        className="h-7 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                                        title="Verify Institutional Account"
+                                      >
+                                        <CheckCircle2 className="h-3 w-3" /> Verify
+                                      </Button>
+                                    )}
                                     <Button
                                       size="sm"
                                       variant="outline"
@@ -4410,87 +4576,320 @@ function DeveloperDashboard() {
               </div>
             )}
 
-            {/* VIEW 6: ACTIVITY MONITORING */}
+            {/* VIEW 6: ACTIVITY MONITORING & ACCOUNT VERIFICATION */}
             {activeSection === "activity" && (
               <div className="space-y-4">
-                <div className="glass rounded-2xl p-5 border border-border/60 space-y-4 font-mono">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold flex items-center gap-2 text-emerald-500">
-                        <Terminal className="h-4 w-4" /> Live Realtime Telemetry & Audit Stream
-                      </span>
+                {/* Segmented Subnav */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-border/40">
+                  <div className="flex items-center gap-1.5 p-1 bg-card/60 border border-border/60 rounded-xl">
+                    <button
+                      type="button"
+                      onClick={() => setActivitySubTab("telemetry")}
+                      className={cn(
+                        "px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5",
+                        activitySubTab === "telemetry"
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
+                      )}
+                    >
+                      <Terminal className="h-3.5 w-3.5" />
+                      Live Audit Stream
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActivitySubTab("verification")}
+                      className={cn(
+                        "px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5",
+                        activitySubTab === "verification"
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
+                      )}
+                    >
+                      <UserCheck className="h-3.5 w-3.5" />
+                      Account Verification Suite
+                      {institutionalAccounts.filter((a) => !a.isVerified).length > 0 && (
+                        <span className="h-4 px-1.5 rounded-full text-[10px] bg-amber-500/20 text-amber-300 font-bold grid place-items-center">
+                          {institutionalAccounts.filter((a) => !a.isVerified).length} Pending
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Subtab 1: Live Realtime Telemetry & Audit Stream */}
+                {activitySubTab === "telemetry" && (
+                  <div className="glass rounded-2xl p-5 border border-border/60 space-y-4 font-mono">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold flex items-center gap-2 text-emerald-500">
+                          <Terminal className="h-4 w-4" /> Live Realtime Telemetry & Audit Stream
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {(["ALL", "AUTH", "SESSION", "RESPONSE", "QUESTION", "SYSTEM"] as const).map(
+                          (tag) => (
+                            <button
+                              key={tag}
+                              onClick={() => setLogFilterTag(tag)}
+                              className={cn(
+                                "px-2 py-0.5 rounded text-[10px] font-bold uppercase transition border",
+                                logFilterTag === tag
+                                  ? "bg-primary text-primary-foreground border-primary"
+                                  : "bg-card/50 text-muted-foreground border-border hover:text-foreground",
+                              )}
+                            >
+                              {tag}
+                            </button>
+                          ),
+                        )}
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {(["ALL", "AUTH", "SESSION", "RESPONSE", "QUESTION", "SYSTEM"] as const).map(
-                        (tag) => (
+                    <div className="bg-black/90 rounded-xl p-4 text-xs space-y-2.5 max-h-[500px] overflow-y-auto border border-border/60 text-slate-200 shadow-inner">
+                      {filteredAuditLogs.length === 0 ? (
+                        <div className="text-center py-8 text-slate-500 italic">
+                          No telemetry logs found for current filter.
+                        </div>
+                      ) : (
+                        filteredAuditLogs.map((log) => (
+                          <div
+                            key={log.id}
+                            className="flex items-start gap-3 hover:bg-slate-900/60 p-1 rounded transition"
+                          >
+                            <span className="text-slate-500 text-[10px] select-none font-bold">
+                              {log.id}
+                            </span>
+                            <span className="text-slate-400 text-[10px] select-none">
+                              [{log.timestamp}]
+                            </span>
+                            <span
+                              className={cn(
+                                "px-1.5 py-0.5 text-[9px] font-bold rounded uppercase tracking-wider select-none",
+                                log.tag === "AUTH"
+                                  ? "bg-blue-500/20 text-blue-400 border border-blue-500/30"
+                                  : log.tag === "SESSION"
+                                    ? "bg-purple-500/20 text-purple-400 border border-purple-500/30"
+                                    : log.tag === "RESPONSE"
+                                      ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                                      : "bg-amber-500/20 text-amber-400 border border-amber-500/30",
+                              )}
+                            >
+                              {log.tag}
+                            </span>
+                            <span
+                              className={cn(
+                                "flex-1 break-all",
+                                log.type === "success"
+                                  ? "text-emerald-400"
+                                  : log.type === "warn"
+                                    ? "text-amber-300"
+                                    : log.type === "error"
+                                      ? "text-rose-400"
+                                      : "text-slate-200",
+                              )}
+                            >
+                              {log.msg}
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Subtab 2: Account Verification Suite */}
+                {activitySubTab === "verification" && (
+                  <div className="space-y-5">
+                    {/* Metric Cards */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="glass rounded-2xl p-4 border border-border/60 space-y-1">
+                        <span className="text-[11px] font-bold uppercase text-muted-foreground">
+                          Total Registered Accounts
+                        </span>
+                        <div className="text-2xl font-black text-foreground">
+                          {institutionalAccounts.length}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          Institutional faculty & creator identities
+                        </p>
+                      </div>
+
+                      <div className="glass rounded-2xl p-4 border border-border/60 space-y-1">
+                        <span className="text-[11px] font-bold uppercase text-muted-foreground">
+                          Verified Accounts
+                        </span>
+                        <div className="text-2xl font-black text-emerald-400 flex items-center gap-2">
+                          <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                          {institutionalAccounts.filter((a) => a.isVerified).length}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          Authorized for active classroom teaching
+                        </p>
+                      </div>
+
+                      <div className="glass rounded-2xl p-4 border border-border/60 space-y-1">
+                        <span className="text-[11px] font-bold uppercase text-muted-foreground">
+                          Pending Verification
+                        </span>
+                        <div className="text-2xl font-black text-amber-400 flex items-center gap-2">
+                          <AlertTriangle className="h-5 w-5 text-amber-400" />
+                          {institutionalAccounts.filter((a) => !a.isVerified).length}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          Awaiting institutional approval
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Filter and Search Bar */}
+                    <div className="glass rounded-2xl p-4 border border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {(["all", "pending", "verified"] as const).map((filter) => (
                           <button
-                            key={tag}
-                            onClick={() => setLogFilterTag(tag)}
+                            key={filter}
+                            onClick={() => setVerificationFilter(filter)}
                             className={cn(
-                              "px-2 py-0.5 rounded text-[10px] font-bold uppercase transition border",
-                              logFilterTag === tag
+                              "px-3 py-1 rounded-lg text-xs font-bold transition border capitalize",
+                              verificationFilter === filter
                                 ? "bg-primary text-primary-foreground border-primary"
                                 : "bg-card/50 text-muted-foreground border-border hover:text-foreground",
                             )}
                           >
-                            {tag}
+                            {filter === "all"
+                              ? `All Accounts (${institutionalAccounts.length})`
+                              : filter === "pending"
+                                ? `Pending (${institutionalAccounts.filter((a) => !a.isVerified).length})`
+                                : `Verified (${institutionalAccounts.filter((a) => a.isVerified).length})`}
                           </button>
-                        ),
-                      )}
+                        ))}
+                      </div>
+
+                      <div className="relative w-full sm:w-72">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                        <Input
+                          placeholder="Search name, email, or UID..."
+                          value={verificationSearchQuery}
+                          onChange={(e) => setVerificationSearchQuery(e.target.value)}
+                          className="h-8 pl-8 text-xs bg-card/50"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Accounts Table */}
+                    <div className="glass rounded-2xl overflow-hidden border border-border/60">
+                      <div className="p-4 bg-card/40 border-b border-border/60 flex items-center justify-between">
+                        <span className="text-xs font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                          <UserCheck className="h-4 w-4 text-primary" />
+                          Institutional Faculty & Account Verification Directory ({filteredVerificationAccounts.length})
+                        </span>
+                      </div>
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-muted/40 text-muted-foreground font-bold uppercase text-[10px] tracking-wider border-b border-border/40">
+                            <tr>
+                              <th className="py-3 px-4">Faculty Member</th>
+                              <th className="py-3 px-4">Institutional Email</th>
+                              <th className="py-3 px-4">Account ID (UID)</th>
+                              <th className="py-3 px-4">Sessions</th>
+                              <th className="py-3 px-4">Verification Status</th>
+                              <th className="py-3 px-4 text-right">Administrative Action</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/30">
+                            {filteredVerificationAccounts.length === 0 ? (
+                              <tr>
+                                <td colSpan={6} className="text-center py-10 text-muted-foreground">
+                                  No accounts found matching current filter.
+                                </td>
+                              </tr>
+                            ) : (
+                              filteredVerificationAccounts.map((acc) => (
+                                <tr key={acc.uid} className="hover:bg-accent/30 transition-colors">
+                                  <td className="py-3 px-4 font-bold text-foreground">
+                                    <div className="flex items-center gap-2">
+                                      <div className="h-7 w-7 rounded-full bg-primary/10 text-primary border border-primary/20 flex items-center justify-center font-bold text-xs uppercase">
+                                        {acc.name.slice(0, 2)}
+                                      </div>
+                                      <span>{acc.name}</span>
+                                    </div>
+                                  </td>
+                                  <td className="py-3 px-4 text-muted-foreground font-mono text-[11px]">
+                                    {acc.email || "No email synced"}
+                                  </td>
+                                  <td className="py-3 px-4 font-mono text-[10px] text-muted-foreground/70">
+                                    {acc.uid.slice(0, 10)}...
+                                  </td>
+                                  <td className="py-3 px-4 font-bold text-foreground">
+                                    {acc.sessionCount}
+                                  </td>
+                                  <td className="py-3 px-4">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <Badge
+                                        variant="outline"
+                                        className={
+                                          acc.isVerified
+                                            ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30 text-[10px]"
+                                            : "bg-amber-500/10 text-amber-400 border-amber-500/30 text-[10px]"
+                                        }
+                                      >
+                                        {acc.isVerified ? (
+                                          <span className="flex items-center gap-1">
+                                            <CheckCircle2 className="h-2.5 w-2.5" /> Verified
+                                          </span>
+                                        ) : (
+                                          <span className="flex items-center gap-1">
+                                            <AlertTriangle className="h-2.5 w-2.5" /> Pending Verification
+                                          </span>
+                                        )}
+                                      </Badge>
+                                      {acc.verifiedRecord?.source === "admin_override" && (
+                                        <span className="text-[9px] text-muted-foreground font-mono">
+                                          (Admin Verified)
+                                        </span>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td className="py-3 px-4 text-right">
+                                    <div className="flex items-center justify-end gap-1.5">
+                                      {acc.isVerified ? (
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          onClick={() => handleUnverifyAccountAction(acc.uid, acc.name)}
+                                          className="h-7 text-xs border-border/70 hover:bg-rose-500/10 hover:text-rose-400 hover:border-rose-500/30"
+                                        >
+                                          Revoke
+                                        </Button>
+                                      ) : (
+                                        <Button
+                                          size="sm"
+                                          onClick={() => handleVerifyAccountAction(acc.uid, acc.email, acc.name)}
+                                          className="h-7 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm"
+                                        >
+                                          <CheckCircle2 className="h-3 w-3" /> Verify Account
+                                        </Button>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    {/* Real-time synchronization notice */}
+                    <div className="p-3.5 rounded-xl border border-primary/20 bg-primary/5 flex items-center justify-between text-xs text-muted-foreground">
+                      <span className="flex items-center gap-2">
+                        <ShieldCheck className="h-4 w-4 text-primary" />
+                        Verifying accounts here synchronizes instantly with the Faculty Profile view (/dashboard/profile) across all active sessions.
+                      </span>
                     </div>
                   </div>
-
-                  <div className="bg-black/90 rounded-xl p-4 text-xs space-y-2.5 max-h-[500px] overflow-y-auto border border-border/60 text-slate-200 shadow-inner">
-                    {filteredAuditLogs.length === 0 ? (
-                      <div className="text-center py-8 text-slate-500 italic">
-                        No telemetry logs found for current filter.
-                      </div>
-                    ) : (
-                      filteredAuditLogs.map((log) => (
-                        <div
-                          key={log.id}
-                          className="flex items-start gap-3 hover:bg-slate-900/60 p-1 rounded transition"
-                        >
-                          <span className="text-slate-500 text-[10px] select-none font-bold">
-                            {log.id}
-                          </span>
-                          <span className="text-slate-400 text-[10px] select-none">
-                            [{log.timestamp}]
-                          </span>
-                          <span
-                            className={cn(
-                              "px-1.5 py-0.5 text-[9px] font-bold rounded uppercase tracking-wider select-none",
-                              log.tag === "AUTH"
-                                ? "bg-blue-500/20 text-blue-400 border border-blue-500/30"
-                                : log.tag === "SESSION"
-                                  ? "bg-purple-500/20 text-purple-400 border border-purple-500/30"
-                                  : log.tag === "RESPONSE"
-                                    ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                                    : "bg-amber-500/20 text-amber-400 border border-amber-500/30",
-                            )}
-                          >
-                            {log.tag}
-                          </span>
-                          <span
-                            className={cn(
-                              "flex-1 break-all",
-                              log.type === "success"
-                                ? "text-emerald-400"
-                                : log.type === "warn"
-                                  ? "text-amber-300"
-                                  : log.type === "error"
-                                    ? "text-rose-400"
-                                    : "text-slate-200",
-                            )}
-                          >
-                            {log.msg}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
+                )}
               </div>
             )}
 

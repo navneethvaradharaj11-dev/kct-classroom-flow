@@ -11,6 +11,7 @@ export const developerPortalKnowledge: KnowledgeItem[] = [
       "The Developer Portal (`/developer` / `/dashboard/developer`) is an administrative console for system engineers and institutional administrators:\n" +
       "• Password & Role Gated: Protected by developer password authentication and database-level role verification (`public.is_platform_admin()`).\n" +
       "• Real-Time Login Telemetry: Records and audits faculty logins, user agents, operating systems, and active session durations.\n" +
+      "• Account Verification Suite: Located in the Activity section, allowing administrators to review registered institutional accounts, grant instant verification overrides, and synchronize verification status with faculty profiles.\n" +
       "• Database Health Diagnostics: Live Supabase PostgreSQL query latency pings and WebSocket channel monitors.\n" +
       "• Faculty Session Drill-Down: Clicking any faculty member opens an interactive modal revealing all authored sessions, live participant headcounts, and direct report downloads.\n" +
       "• Global Search: Unified multi-entity search bar filtering across session titles, codes, faculty names, and queries.\n" +

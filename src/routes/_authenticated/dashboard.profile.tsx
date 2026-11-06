@@ -34,9 +34,17 @@ import {
   Clock,
   Mail,
   Camera,
+  RefreshCw,
 } from "lucide-react";
-import { formatDisplayName } from "@/lib/utils";
+import { formatDisplayName, cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import {
+  isAccountVerified,
+  getAccountVerificationDetails,
+  sendInstitutionalVerificationEmail,
+  subscribeToAccountVerificationChanges,
+  type AccountVerificationRecord,
+} from "@/lib/account-verification";
 
 export const Route = createFileRoute("/_authenticated/dashboard/profile")({
   component: ProfilePage,
@@ -68,6 +76,9 @@ function ProfilePage() {
   const [lastSignIn, setLastSignIn] = useState<string>("");
   const [authProvider, setAuthProvider] = useState<string>("Institutional SSO");
   const [emailVerified, setEmailVerified] = useState<boolean>(false);
+  const [verificationDetails, setVerificationDetails] = useState<AccountVerificationRecord | null>(null);
+  const [sendingVerificationEmail, setSendingVerificationEmail] = useState(false);
+  const [refreshingVerification, setRefreshingVerification] = useState(false);
   const [isSynced, setIsSynced] = useState<boolean>(false);
   const [sessionCount, setSessionCount] = useState<number>(0);
   const [saving, setSaving] = useState(false);
@@ -75,12 +86,19 @@ function ProfilePage() {
   const [isEditing, setIsEditing] = useState(false);
   const [isDeleteAccountOpen, setIsDeleteAccountOpen] = useState(false);
 
+  const checkAndSetVerificationState = (user: typeof auth.currentUser) => {
+    if (!user) return;
+    const verified = isAccountVerified(user.uid, user.email, Boolean(user.emailVerified));
+    setEmailVerified(verified);
+    setVerificationDetails(getAccountVerificationDetails(user.uid, user.email));
+  };
+
   const loadProfile = async () => {
     const user = auth.currentUser;
     if (!user) return;
 
     setEmail(user.email ?? "");
-    setEmailVerified(Boolean(user.emailVerified));
+    checkAndSetVerificationState(user);
 
     // Authenticated identity provider detection
     const providerId = user.providerData?.[0]?.providerId;
@@ -156,7 +174,51 @@ function ProfilePage() {
 
   useEffect(() => {
     loadProfile();
+
+    // Subscribe to cross-tab & admin verification updates in real time
+    const unsubscribe = subscribeToAccountVerificationChanges(() => {
+      const user = auth.currentUser;
+      if (user) {
+        checkAndSetVerificationState(user);
+      }
+    });
+
+    return () => unsubscribe();
   }, []);
+
+  const handleSendVerificationEmail = async () => {
+    const user = auth.currentUser;
+    if (!user) {
+      toast.error("No active user session found");
+      return;
+    }
+    setSendingVerificationEmail(true);
+    const result = await sendInstitutionalVerificationEmail(user);
+    setSendingVerificationEmail(false);
+    if (result.success) {
+      toast.success(result.message);
+    } else {
+      toast.error(result.message);
+    }
+  };
+
+  const handleRefreshVerification = async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    setRefreshingVerification(true);
+    try {
+      if (typeof user.reload === "function") {
+        await user.reload();
+      }
+      checkAndSetVerificationState(auth.currentUser);
+      toast.success("Account verification status checked.");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to reload authentication";
+      toast.error(msg);
+    } finally {
+      setRefreshingVerification(false);
+    }
+  };
 
   const save = async () => {
     if (!fullName.trim()) {
@@ -540,12 +602,17 @@ function ProfilePage() {
             <div className="text-sm font-medium text-foreground">{authProvider}</div>
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-2">
             <div className="text-xs font-semibold uppercase text-muted-foreground flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+              <CheckCircle2
+                className={cn(
+                  "h-3.5 w-3.5",
+                  emailVerified ? "text-emerald-400" : "text-amber-400",
+                )}
+              />
               Email Verification
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="text-sm font-medium text-foreground">
                 {emailVerified ? "Verified Institutional Account" : "Pending Verification"}
               </span>
@@ -560,6 +627,47 @@ function ProfilePage() {
                 {emailVerified ? "Verified" : "Unverified"}
               </Badge>
             </div>
+
+            {emailVerified ? (
+              verificationDetails?.source === "admin_override" ? (
+                <p className="text-[11px] text-emerald-400/90 font-mono">
+                  ✓ Verified by Institutional Administrator on{" "}
+                  {new Date(verificationDetails.verifiedAt).toLocaleDateString()}
+                </p>
+              ) : (
+                <p className="text-[11px] text-muted-foreground">
+                  Your institutional account is verified and authorized for full faculty features.
+                </p>
+              )
+            ) : (
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleSendVerificationEmail}
+                    disabled={sendingVerificationEmail}
+                    className="h-7 text-xs gap-1 border-primary/30 text-primary hover:bg-primary/10"
+                  >
+                    <Mail className="h-3 w-3" />
+                    {sendingVerificationEmail ? "Sending..." : "Send Verification Email"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={handleRefreshVerification}
+                    disabled={refreshingVerification}
+                    className="h-7 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                  >
+                    <RefreshCw className={cn("h-3 w-3", refreshingVerification && "animate-spin")} />
+                    Check Status
+                  </Button>
+                </div>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  Tip: Institutional administrators can also directly verify your account from the Developer Portal Activity Console.
+                </p>
+              </div>
+            )}
           </div>
 
           {lastSignIn ? (
