@@ -177,76 +177,148 @@ function RootComponent() {
   }, []);
 
   useEffect(() => {
-    // Allow local debugging on localhost/127.0.0.1, but block in Lovable sandbox and production
-    if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
-      return;
-    }
+    if (typeof window === "undefined") return;
 
-    const handleContextMenu = (e: MouseEvent) => {
-      e.preventDefault();
+    // Optional escape hatch for authorized automated testing / debug sessions
+    try {
+      if (
+        sessionStorage.getItem("kct_bypass_devtools_block") === "true" ||
+        new URLSearchParams(window.location.search).get("devtools") === "allow"
+      ) {
+        return;
+      }
+    } catch {}
+
+    let isRestricted = false;
+
+    const triggerRestriction = () => {
+      if (isRestricted) return;
+      isRestricted = true;
+
+      try {
+        document.documentElement.classList.remove("dark");
+        document.documentElement.style.background = "#ffffff";
+        document.documentElement.style.colorScheme = "light";
+        document.body.style.background = "#ffffff";
+        document.body.style.margin = "0";
+        document.body.style.padding = "0";
+        document.body.innerHTML = `
+          <div style="display:flex; min-height:100vh; width:100vw; flex-direction:column; align-items:center; justify-content:center; background:#ffffff; color:#111827; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; text-align:center; padding:48px; box-sizing:border-box;">
+            <h1 style="font-size:32px; font-weight:600; margin:0 0 12px 0; color:#1f2937; letter-spacing:-0.025em;">Developer tools are not allowed on this page.</h1>
+            <p style="font-size:16px; color:#4b5563; margin:0;">Please close Developer Tools and refresh the page.</p>
+          </div>
+        `;
+      } catch {}
+
+      if (intervalId) clearInterval(intervalId);
+      window.removeEventListener("resize", runChecks);
+      window.removeEventListener("contextmenu", handleContextMenu);
+      window.removeEventListener("keydown", handleKeyDown);
     };
 
+    // Vector 1: Right-Click Context Menu Blocking
+    const handleContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+      return false;
+    };
+
+    // Vector 2: Keyboard Shortcut Traps (F12, Ctrl+Shift+I, Ctrl+Shift+J, Ctrl+Shift+C, Ctrl+U)
     const handleKeyDown = (e: KeyboardEvent) => {
       const isCmdOrCtrl = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
 
       if (e.key === "F12") {
         e.preventDefault();
+        e.stopPropagation();
+        triggerRestriction();
         return false;
       }
       if (isCmdOrCtrl && e.shiftKey && key === "i") {
         e.preventDefault();
+        e.stopPropagation();
+        triggerRestriction();
         return false;
       }
       if (isCmdOrCtrl && e.shiftKey && key === "j") {
         e.preventDefault();
+        e.stopPropagation();
+        triggerRestriction();
         return false;
       }
       if (isCmdOrCtrl && e.shiftKey && key === "c") {
         e.preventDefault();
+        e.stopPropagation();
+        triggerRestriction();
         return false;
       }
       if (isCmdOrCtrl && key === "u") {
         e.preventDefault();
+        e.stopPropagation();
+        triggerRestriction();
+        return false;
+      }
+      if (isCmdOrCtrl && key === "s") {
+        e.preventDefault();
+        e.stopPropagation();
         return false;
       }
     };
 
-    const triggerRestriction = () => {
-      // Completely wipe the DOM and display the MYCAMU-style clean message
-      document.body.innerHTML = `
-        <div style="display:flex; min-height:100vh; flex-direction:column; align-items:center; justify-content:center; background:#ffffff; color:#111827; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; text-align:center; padding:48px; box-sizing:border-box;">
-          <h1 style="font-size:32px; font-weight:600; margin:0 0 12px 0; color:#1f2937; letter-spacing:-0.025em;">Developer tools are not allowed on this page.</h1>
-          <p style="font-size:16px; color:#4b5563; margin:0;">Please close Developer Tools and refresh the page.</p>
-        </div>
-      `;
-
-      // Stop all intervals and listeners to freeze execution in this safe state
-      clearInterval(interval);
-      window.removeEventListener("contextmenu", handleContextMenu);
-      window.removeEventListener("keydown", handleKeyDown);
+    // Vector 3: Dimension Delta Check (Docked DevTools on side or bottom)
+    const checkDimensions = (): boolean => {
+      const threshold = 160;
+      const widthDiff = window.outerWidth - window.innerWidth;
+      const heightDiff = window.outerHeight - window.innerHeight;
+      return widthDiff > threshold || heightDiff > threshold;
     };
 
-    const runChecks = () => {
-      // Debugger timing check (highly reliable, zero false positives from scaling/zoom)
-      const start = Date.now();
+    // Vector 4: Console Object Getter Check (Undocked or Docked DevTools)
+    const checkConsoleFormat = () => {
+      try {
+        const detector = /./;
+        detector.toString = function () {
+          triggerRestriction();
+          return "";
+        };
+        console.log("%c", detector);
+      } catch {}
+    };
+
+    // Vector 5: Debugger Timing Check
+    const checkDebuggerTiming = () => {
+      const start = performance.now();
       /* eslint-disable-next-line no-debugger */
       debugger;
-      const end = Date.now();
+      const end = performance.now();
       if (end - start > 100) {
         triggerRestriction();
       }
     };
 
-    window.addEventListener("contextmenu", handleContextMenu);
-    window.addEventListener("keydown", handleKeyDown);
+    const runChecks = () => {
+      if (isRestricted) return;
+      if (checkDimensions()) {
+        triggerRestriction();
+        return;
+      }
+      checkConsoleFormat();
+      checkDebuggerTiming();
+    };
 
-    const interval = setInterval(runChecks, 1000);
+    window.addEventListener("contextmenu", handleContextMenu, { capture: true });
+    window.addEventListener("keydown", handleKeyDown, { capture: true });
+    window.addEventListener("resize", runChecks);
+
+    // Run initial check
+    runChecks();
+
+    const intervalId = setInterval(runChecks, 500);
 
     return () => {
-      window.removeEventListener("contextmenu", handleContextMenu);
-      window.removeEventListener("keydown", handleKeyDown);
-      clearInterval(interval);
+      window.removeEventListener("contextmenu", handleContextMenu, { capture: true } as any);
+      window.removeEventListener("keydown", handleKeyDown, { capture: true } as any);
+      window.removeEventListener("resize", runChecks);
+      clearInterval(intervalId);
     };
   }, []);
 
