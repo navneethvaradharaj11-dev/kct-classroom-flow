@@ -151,8 +151,8 @@ export function ChatBot() {
               ];
             }
           } catch {
-            // If server-side AI is unauthenticated or unreachable, provide a helpful pedagogical response instead of dead-end refusal
-            if (finalAnswer.includes("I couldn't find reliable information about that")) {
+            // If server-side AI is unauthenticated or unreachable, ensure friendly pedagogical response
+            if (finalAnswer.includes("couldn't find") || finalAnswer.includes("reliable information")) {
               finalAnswer =
                 "I'm here to help you get the most out of KCT PULSE! While that exact topic isn't in my offline index, here is how you can proceed:\n\n" +
                 "• 🚀 Start a Live Session: Go to /dashboard/sessions to create or clone a lecture.\n" +

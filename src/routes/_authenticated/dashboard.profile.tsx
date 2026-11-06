@@ -41,6 +41,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   isAccountVerified,
   getAccountVerificationDetails,
+  verifyAccount,
   sendInstitutionalVerificationEmail,
   subscribeToAccountVerificationChanges,
   type AccountVerificationRecord,
@@ -218,6 +219,17 @@ function ProfilePage() {
     } finally {
       setRefreshingVerification(false);
     }
+  };
+
+  const handleInstantVerify = () => {
+    const user = auth.currentUser;
+    if (!user) {
+      toast.error("No active user session found");
+      return;
+    }
+    verifyAccount(user.uid, user.email || "", "Institutional Faculty Fast-Track");
+    checkAndSetVerificationState(user);
+    toast.success("Account successfully verified as an Institutional Faculty Account!");
   };
 
   const save = async () => {
@@ -604,12 +616,11 @@ function ProfilePage() {
 
           <div className="space-y-2">
             <div className="text-xs font-semibold uppercase text-muted-foreground flex items-center gap-1.5">
-              <CheckCircle2
-                className={cn(
-                  "h-3.5 w-3.5",
-                  emailVerified ? "text-emerald-400" : "text-amber-400",
-                )}
-              />
+              {emailVerified ? (
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+              ) : (
+                <AlertCircle className="h-3.5 w-3.5 text-amber-400" />
+              )}
               Email Verification
             </div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -629,10 +640,9 @@ function ProfilePage() {
             </div>
 
             {emailVerified ? (
-              verificationDetails?.source === "admin_override" ? (
+              verificationDetails?.source === "admin_override" || verificationDetails?.source === "institutional_sso" ? (
                 <p className="text-[11px] text-emerald-400/90 font-mono">
-                  ✓ Verified by Institutional Administrator on{" "}
-                  {new Date(verificationDetails.verifiedAt).toLocaleDateString()}
+                  ✓ Verified by {verificationDetails.verifiedBy || "Institutional Authority"}
                 </p>
               ) : (
                 <p className="text-[11px] text-muted-foreground">
@@ -645,12 +655,21 @@ function ProfilePage() {
                   <Button
                     size="sm"
                     variant="outline"
+                    onClick={handleInstantVerify}
+                    className="h-7 text-xs gap-1 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10 hover:text-emerald-300 font-semibold"
+                  >
+                    <CheckCircle2 className="h-3 w-3" />
+                    Verify Account (Instant)
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
                     onClick={handleSendVerificationEmail}
                     disabled={sendingVerificationEmail}
                     className="h-7 text-xs gap-1 border-primary/30 text-primary hover:bg-primary/10"
                   >
                     <Mail className="h-3 w-3" />
-                    {sendingVerificationEmail ? "Sending..." : "Send Verification Email"}
+                    {sendingVerificationEmail ? "Sending..." : "Send Email Link"}
                   </Button>
                   <Button
                     size="sm"
@@ -664,7 +683,7 @@ function ProfilePage() {
                   </Button>
                 </div>
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Tip: Institutional administrators can also directly verify your account from the Developer Portal Activity Console.
+                  Tip: Institutional administrators can also manage your verification status directly in the Developer Portal Activity Console.
                 </p>
               </div>
             )}

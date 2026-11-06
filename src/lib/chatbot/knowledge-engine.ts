@@ -402,8 +402,9 @@ export function queryKnowledgeBase(
 
   // 1. Direct conversational greetings: "hi", "hello", "hey", "greetings", "good morning", etc.
   if (
-    /^(hi|hello|hey|heya|howdy|yo|sup|greetings|namaste|vanakkam)(\s.*)?$/i.test(clean) ||
-    /^(good\s+(morning|afternoon|evening|day))(\s.*)?$/i.test(clean)
+    /^(hi+|hello+|hey+|heya|howdy|yo+|sup|greetings|namaste|vanakkam|hai+|hlo+|hola|bonjour)(\s.*)?$/i.test(clean) ||
+    /^(good\s+(morning|afternoon|evening|day)|gm|ge|gn)(\s.*)?$/i.test(clean) ||
+    /^(how\s+(are\s+you|are\s+u|r\s+u|is\s+it\s+going|do\s+you\s+do)|what('?s|\s+is)\s+up)(\s.*)?$/i.test(clean)
   ) {
     const greetingItem = ALL_KNOWLEDGE_ITEMS.find((k) => k.id === "kb-greeting-welcome");
     if (greetingItem) {

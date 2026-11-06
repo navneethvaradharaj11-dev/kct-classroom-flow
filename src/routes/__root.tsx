@@ -161,6 +161,7 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [isServerDown, setIsServerDown] = useState(false);
+  const [isDevToolsBlocked, setIsDevToolsBlocked] = useState(false);
 
   useEffect(() => {
     setIsServerDown(isSupabaseServerDown());
@@ -189,33 +190,6 @@ function RootComponent() {
       }
     } catch {}
 
-    let isRestricted = false;
-
-    const triggerRestriction = () => {
-      if (isRestricted) return;
-      isRestricted = true;
-
-      try {
-        document.documentElement.classList.remove("dark");
-        document.documentElement.style.background = "#ffffff";
-        document.documentElement.style.colorScheme = "light";
-        document.body.style.background = "#ffffff";
-        document.body.style.margin = "0";
-        document.body.style.padding = "0";
-        document.body.innerHTML = `
-          <div style="display:flex; min-height:100vh; width:100vw; flex-direction:column; align-items:center; justify-content:center; background:#ffffff; color:#111827; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; text-align:center; padding:48px; box-sizing:border-box;">
-            <h1 style="font-size:32px; font-weight:600; margin:0 0 12px 0; color:#1f2937; letter-spacing:-0.025em;">Developer tools are not allowed on this page.</h1>
-            <p style="font-size:16px; color:#4b5563; margin:0;">Please close Developer Tools and refresh the page.</p>
-          </div>
-        `;
-      } catch {}
-
-      if (intervalId) clearInterval(intervalId);
-      window.removeEventListener("resize", runChecks);
-      window.removeEventListener("contextmenu", handleContextMenu);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-
     // Vector 1: Right-Click Context Menu Blocking
     const handleContextMenu = (e: MouseEvent) => {
       e.preventDefault();
@@ -230,31 +204,19 @@ function RootComponent() {
       if (e.key === "F12") {
         e.preventDefault();
         e.stopPropagation();
-        triggerRestriction();
+        setIsDevToolsBlocked(true);
         return false;
       }
-      if (isCmdOrCtrl && e.shiftKey && key === "i") {
+      if (isCmdOrCtrl && e.shiftKey && (key === "i" || key === "j" || key === "c")) {
         e.preventDefault();
         e.stopPropagation();
-        triggerRestriction();
-        return false;
-      }
-      if (isCmdOrCtrl && e.shiftKey && key === "j") {
-        e.preventDefault();
-        e.stopPropagation();
-        triggerRestriction();
-        return false;
-      }
-      if (isCmdOrCtrl && e.shiftKey && key === "c") {
-        e.preventDefault();
-        e.stopPropagation();
-        triggerRestriction();
+        setIsDevToolsBlocked(true);
         return false;
       }
       if (isCmdOrCtrl && key === "u") {
         e.preventDefault();
         e.stopPropagation();
-        triggerRestriction();
+        setIsDevToolsBlocked(true);
         return false;
       }
       if (isCmdOrCtrl && key === "s") {
@@ -264,55 +226,32 @@ function RootComponent() {
       }
     };
 
-    // Vector 3: Dimension Delta Check (Docked DevTools on side or bottom)
+    // Vector 3: Dimension Delta Check with Zoom & Scaling Immunity
+    const threshold = 170;
     const checkDimensions = (): boolean => {
-      const threshold = 160;
-      const widthDiff = window.outerWidth - window.innerWidth;
-      const heightDiff = window.outerHeight - window.innerHeight;
-      return widthDiff > threshold || heightDiff > threshold;
-    };
-
-    // Vector 4: Console Object Getter Check (Undocked or Docked DevTools)
-    const checkConsoleFormat = () => {
-      try {
-        const detector = /./;
-        detector.toString = function () {
-          triggerRestriction();
-          return "";
-        };
-        console.log("%c", detector);
-      } catch {}
-    };
-
-    // Vector 5: Debugger Timing Check
-    const checkDebuggerTiming = () => {
-      const start = performance.now();
-      /* eslint-disable-next-line no-debugger */
-      debugger;
-      const end = performance.now();
-      if (end - start > 100) {
-        triggerRestriction();
-      }
+      // In all modern browsers (Chrome, Edge, Brave, Firefox):
+      // When a user zooms in/out or DPI scales, BOTH outerWidth-innerWidth and outerHeight-innerHeight scale up together.
+      // But docked DevTools shrinks ONLY ONE dimension (vertical dock shrinks width, horizontal dock shrinks height).
+      // Thus !(widthThreshold && heightThreshold) && (widthThreshold || heightThreshold) filters out zoom completely!
+      const widthThreshold = window.outerWidth - window.innerWidth > threshold;
+      const heightThreshold = window.outerHeight - window.innerHeight > threshold;
+      return !(widthThreshold && heightThreshold) && (widthThreshold || heightThreshold);
     };
 
     const runChecks = () => {
-      if (isRestricted) return;
       if (checkDimensions()) {
-        triggerRestriction();
-        return;
+        setIsDevToolsBlocked(true);
+      } else {
+        setIsDevToolsBlocked(false);
       }
-      checkConsoleFormat();
-      checkDebuggerTiming();
     };
 
     window.addEventListener("contextmenu", handleContextMenu, { capture: true });
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     window.addEventListener("resize", runChecks);
 
-    // Run initial check
     runChecks();
-
-    const intervalId = setInterval(runChecks, 500);
+    const intervalId = setInterval(runChecks, 400);
 
     return () => {
       window.removeEventListener("contextmenu", handleContextMenu, { capture: true } as any);
@@ -329,6 +268,27 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      {isDevToolsBlocked && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="fixed inset-0 z-[99999999] flex flex-col items-center justify-center bg-white text-[#111827] font-sans p-8 text-center select-none"
+        >
+          <h1 className="text-2xl sm:text-[32px] font-semibold text-[#1f2937] tracking-tight mb-3">
+            Developer tools are not allowed on this page.
+          </h1>
+          <p className="text-sm sm:text-base text-[#4b5563] mb-6 max-w-md">
+            Please close Developer Tools and refresh the page.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-4 py-2 text-xs sm:text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 border border-gray-300 rounded-lg transition-colors cursor-pointer shadow-sm"
+          >
+            Refresh Page
+          </button>
+        </div>
+      )}
       {showEmergencyServerDownScreen ? (
         <div className="fixed inset-0 z-[999999] flex items-center justify-center bg-[#080b11] text-foreground p-6 select-none font-sans">
           <div className="max-w-md w-full glass rounded-3xl p-8 border border-rose-500/50 shadow-2xl text-center space-y-6 animate-pulse">
