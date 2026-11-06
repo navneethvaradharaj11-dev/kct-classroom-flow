@@ -422,7 +422,7 @@ describe("key diagnostics (admin only)", () => {
   test("admins see slot counts only", async () => {
     const { deps } = makeDeps(okRoute);
     const inventory = await handleAiKeyInventory(adminAuth, undefined, deps);
-    expect(inventory).toEqual({ groq: 2, gemini: 1 });
+    expect(inventory).toEqual({ groq: 2, gemini: 1, nvidia: 0, together: 0 });
     expect(JSON.stringify(inventory)).not.toContain("test-");
   });
 
@@ -444,6 +444,25 @@ describe("key diagnostics (admin only)", () => {
       errorCategory: "invalid_key",
     });
     expect(JSON.stringify(result)).not.toContain(GROQ_KEY_1);
+  });
+
+  test("NVIDIA and Together diagnostics use Authorization Bearer headers", async () => {
+    const { deps, calls } = makeDeps(() => jsonResponse({ data: [] }));
+    const testDeps = {
+      ...deps,
+      env: {
+        ...deps.env,
+        NVIDIA_API_KEYS: "test-nvidia-key",
+        TOGETHER_API_KEYS: "test-together-key",
+      },
+    };
+    const nvidiaRes = await handleAiKeyTest(adminAuth, { provider: "nvidia", index: 0 }, testDeps);
+    expect(nvidiaRes.status).toBe("active");
+    expect(headerValue(calls[0].init, "authorization")).toBe("Bearer test-nvidia-key");
+
+    const togetherRes = await handleAiKeyTest(adminAuth, { provider: "together", index: 0 }, testDeps);
+    expect(togetherRes.status).toBe("active");
+    expect(headerValue(calls[1].init, "authorization")).toBe("Bearer test-together-key");
   });
 
   test("reports unconfigured slots and rejects out-of-range indexes", async () => {

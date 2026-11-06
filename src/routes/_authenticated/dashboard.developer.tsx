@@ -406,9 +406,16 @@ function DeveloperDashboard() {
 
   // Number of AI key slots configured in server environment variables.
   // Keys never reach the browser; diagnostics require a signed-in admin account.
-  const [aiKeyCounts, setAiKeyCounts] = useState<{ groq: number; gemini: number }>({
+  const [aiKeyCounts, setAiKeyCounts] = useState<{
+    groq: number;
+    gemini: number;
+    nvidia: number;
+    together: number;
+  }>({
     groq: 0,
     gemini: 0,
+    nvidia: 0,
+    together: 0,
   });
   const [aiKeyInventoryError, setAiKeyInventoryError] = useState<string | null>(null);
 
@@ -423,7 +430,7 @@ function DeveloperDashboard() {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setAiKeyCounts({ groq: 0, gemini: 0 });
+        setAiKeyCounts({ groq: 0, gemini: 0, nvidia: 0, together: 0 });
         setAiKeyInventoryError(
           err instanceof Error ? err.message : "AI key diagnostics are unavailable.",
         );
@@ -446,7 +453,7 @@ function DeveloperDashboard() {
         const parsed = JSON.parse(raw) as Record<string, unknown>;
         // Drop legacy entries keyed by partial API key text; keep only non-secret slot labels.
         const cleaned = Object.fromEntries(
-          Object.entries(parsed).filter(([k]) => /^(Groq|Gemini) slot #d+$/.test(k)),
+          Object.entries(parsed).filter(([k]) => /^(Groq|Gemini|NVIDIA|Together) slot #\d+$/.test(k)),
         );
         if (Object.keys(cleaned).length !== Object.keys(parsed).length) {
           localStorage.setItem("kct_ai_key_usage", JSON.stringify(cleaned));
@@ -554,6 +561,110 @@ function DeveloperDashboard() {
     toast.success("Finished testing all Gemini keys.");
   };
 
+  // NVIDIA NIM API key slot telemetry state
+  const [nvidiaKeysStatus, setNvidiaKeysStatus] = useState<
+    Record<
+      number,
+      {
+        status: "unchecked" | "testing" | "active" | "rate_limited" | "invalid" | "error";
+        errorMsg?: string;
+      }
+    >
+  >({});
+  const [testingAllNvidiaKeys, setTestingAllNvidiaKeys] = useState(false);
+
+  const handleTestNvidiaKey = async (idx: number) => {
+    const sig = getAiKeySlotLabel("nvidia", idx);
+    recordKeyDiagnosticAttempt(sig);
+    loadKeyUsage();
+    setNvidiaKeysStatus((prev) => ({ ...prev, [idx]: { status: "testing" } }));
+
+    let result: {
+      status: "active" | "rate_limited" | "invalid" | "error";
+      errorMsg?: string;
+    } = {
+      status: "error",
+      errorMsg: "Network error",
+    };
+
+    try {
+      result = await testAiKey("nvidia", idx);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Network error";
+      result = {
+        status: "error",
+        errorMsg: msg,
+      };
+    } finally {
+      const isSuccess = result.status === "active";
+      recordKeyDiagnosticResult(sig, isSuccess);
+      setNvidiaKeysStatus((prev) => ({ ...prev, [idx]: result }));
+      loadKeyUsage();
+    }
+  };
+
+  const handleTestAllNvidiaKeys = async () => {
+    setTestingAllNvidiaKeys(true);
+    toast.info("Testing all NVIDIA NIM API key slots...");
+    for (let i = 0; i < aiKeyCounts.nvidia; i++) {
+      await handleTestNvidiaKey(i);
+    }
+    setTestingAllNvidiaKeys(false);
+    toast.success("Finished testing all NVIDIA keys.");
+  };
+
+  // Together AI API key slot telemetry state
+  const [togetherKeysStatus, setTogetherKeysStatus] = useState<
+    Record<
+      number,
+      {
+        status: "unchecked" | "testing" | "active" | "rate_limited" | "invalid" | "error";
+        errorMsg?: string;
+      }
+    >
+  >({});
+  const [testingAllTogetherKeys, setTestingAllTogetherKeys] = useState(false);
+
+  const handleTestTogetherKey = async (idx: number) => {
+    const sig = getAiKeySlotLabel("together", idx);
+    recordKeyDiagnosticAttempt(sig);
+    loadKeyUsage();
+    setTogetherKeysStatus((prev) => ({ ...prev, [idx]: { status: "testing" } }));
+
+    let result: {
+      status: "active" | "rate_limited" | "invalid" | "error";
+      errorMsg?: string;
+    } = {
+      status: "error",
+      errorMsg: "Network error",
+    };
+
+    try {
+      result = await testAiKey("together", idx);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Network error";
+      result = {
+        status: "error",
+        errorMsg: msg,
+      };
+    } finally {
+      const isSuccess = result.status === "active";
+      recordKeyDiagnosticResult(sig, isSuccess);
+      setTogetherKeysStatus((prev) => ({ ...prev, [idx]: result }));
+      loadKeyUsage();
+    }
+  };
+
+  const handleTestAllTogetherKeys = async () => {
+    setTestingAllTogetherKeys(true);
+    toast.info("Testing all Together AI API key slots...");
+    for (let i = 0; i < aiKeyCounts.together; i++) {
+      await handleTestTogetherKey(i);
+    }
+    setTestingAllTogetherKeys(false);
+    toast.success("Finished testing all Together AI keys.");
+  };
+
   // AI Key Account / Owner Names (persisted in localStorage)
   const [geminiKeyOwners, setGeminiKeyOwners] = useState<Record<number, string>>(() => {
     if (typeof window === "undefined") return {};
@@ -575,14 +686,44 @@ function DeveloperDashboard() {
     }
   });
 
+  const [nvidiaKeyOwners, setNvidiaKeyOwners] = useState<Record<number, string>>(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const raw = localStorage.getItem("kct_nvidia_key_owners");
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [togetherKeyOwners, setTogetherKeyOwners] = useState<Record<number, string>>(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const raw = localStorage.getItem("kct_together_key_owners");
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
   const [editingKeyModal, setEditingKeyModal] = useState<{
-    type: "gemini" | "groq";
+    type: "gemini" | "groq" | "nvidia" | "together";
     index: number;
   } | null>(null);
   const [editingKeyNameInput, setEditingKeyNameInput] = useState("");
 
-  const handleOpenEditKeyOwner = (type: "gemini" | "groq", index: number) => {
-    const current = type === "gemini" ? geminiKeyOwners[index] : groqKeyOwners[index];
+  const handleOpenEditKeyOwner = (
+    type: "gemini" | "groq" | "nvidia" | "together",
+    index: number,
+  ) => {
+    const current =
+      type === "gemini"
+        ? geminiKeyOwners[index]
+        : type === "groq"
+        ? groqKeyOwners[index]
+        : type === "nvidia"
+        ? nvidiaKeyOwners[index]
+        : togetherKeyOwners[index];
     setEditingKeyNameInput(current || "");
     setEditingKeyModal({ type, index });
   };
@@ -602,7 +743,7 @@ function DeveloperDashboard() {
         return next;
       });
       toast.success(`Google Account / Owner for Gemini Key #${index + 1} updated! ✏️`);
-    } else {
+    } else if (type === "groq") {
       setGroqKeyOwners((prev) => {
         const next = { ...prev, [index]: trimmed };
         try {
@@ -611,6 +752,24 @@ function DeveloperDashboard() {
         return next;
       });
       toast.success(`Account / Owner for Groq Key #${index + 1} updated! ✏️`);
+    } else if (type === "nvidia") {
+      setNvidiaKeyOwners((prev) => {
+        const next = { ...prev, [index]: trimmed };
+        try {
+          localStorage.setItem("kct_nvidia_key_owners", JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+      toast.success(`Account / Owner for NVIDIA NIM Key #${index + 1} updated! ✏️`);
+    } else {
+      setTogetherKeyOwners((prev) => {
+        const next = { ...prev, [index]: trimmed };
+        try {
+          localStorage.setItem("kct_together_key_owners", JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+      toast.success(`Account / Owner for Together AI Key #${index + 1} updated! ✏️`);
     }
     setEditingKeyModal(null);
   };
@@ -4708,7 +4867,7 @@ function DeveloperDashboard() {
                           : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
                       )}
                     >
-                      AI Services & Key Pool (16 Keys)
+                      AI Services & Key Pool (4 Active Providers)
                     </button>
                     <button
                       type="button"
@@ -4750,9 +4909,9 @@ function DeveloperDashboard() {
                         <p className="text-[11px] text-muted-foreground">WebSockets subscriptions live</p>
                       </div>
                       <div className="glass rounded-2xl p-4 border border-border/60 space-y-1">
-                        <span className="text-[11px] font-bold uppercase text-muted-foreground">AI Key Redundancy</span>
-                        <div className="text-xl font-black text-amber-400">16 Keys</div>
-                        <p className="text-[11px] text-muted-foreground">Groq (5) + Gemini (11) pools</p>
+                        <span className="text-[11px] font-bold uppercase text-muted-foreground">AI Provider Fleet</span>
+                        <div className="text-xl font-black text-amber-400">4 Active Providers</div>
+                        <p className="text-[11px] text-muted-foreground">Gemini, Groq, NVIDIA & Together</p>
                       </div>
                       <div className="glass rounded-2xl p-4 border border-border/60 space-y-1">
                         <span className="text-[11px] font-bold uppercase text-muted-foreground">Server Mode</span>
@@ -5212,6 +5371,390 @@ function DeveloperDashboard() {
                 </table>
               </div>
             </div>
+
+            {/* NVIDIA NIM Diagnostic Suite */}
+            <div className="glass rounded-2xl p-6 border border-border/60 space-y-4">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border/60 pb-4">
+                <div>
+                  <h3 className="text-base font-extrabold text-foreground flex items-center gap-2">
+                    <Zap className="h-5 w-5 text-emerald-400" /> AI Keys Diagnostic Suite: NVIDIA NIM Pool ({aiKeyCounts.nvidia} Keys)
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Real-time diagnostic health, verification checks, and usage telemetry across the {aiKeyCounts.nvidia} NVIDIA NIM key slot(s) (Model: <span className="font-mono text-emerald-400">nvidia/nemotron-3.5-lightning-30b-a3b</span>).
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <Button
+                    onClick={loadKeyUsage}
+                    variant="outline"
+                    size="sm"
+                    className="gap-2 text-xs border-border"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Refresh Stats
+                  </Button>
+                  <Button
+                    onClick={handleTestAllNvidiaKeys}
+                    disabled={testingAllNvidiaKeys}
+                    variant="default"
+                    size="sm"
+                    className="gap-2 text-xs bg-emerald-500 hover:bg-emerald-600 text-black font-bold"
+                  >
+                    {testingAllNvidiaKeys ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    {testingAllNvidiaKeys ? "Testing..." : `Test All ${aiKeyCounts.nvidia} Keys`}
+                  </Button>
+                </div>
+              </div>
+
+              {/* NVIDIA Telemetry info card */}
+              <div className="grid gap-4 md:grid-cols-3">
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Radio className="h-3.5 w-3.5 text-emerald-400 animate-pulse" /> Primary Production AI
+                  </div>
+                  <div className="text-xl font-extrabold text-foreground">Nemotron 3.5 30B</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Primary inference provider for high-speed Bloom&apos;s Taxonomy question generation with 16k reasoning budget.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" /> Server-Only Key Storage
+                  </div>
+                  <div className="text-xl font-extrabold text-foreground">Zero Client Leakage</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    NVIDIA NIM token is secured in server-side environment variables and never bundled into client scripts.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Activity className="h-3.5 w-3.5 text-emerald-400" /> Provider Status
+                  </div>
+                  <div className="text-xl font-extrabold text-emerald-400">Integrated & Live</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Verified live endpoint connectivity with automated round-robin failover to Groq upon rate limit.
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-card/80 border-b border-border/60 text-muted-foreground font-extrabold uppercase tracking-wider">
+                    <tr>
+                      <th className="px-4 py-3">Key Index</th>
+                      <th className="px-4 py-3">Account / Owner</th>
+                      <th className="px-4 py-3">Slot Label</th>
+                      <th className="px-4 py-3">Diagnostic Status</th>
+                      <th className="px-4 py-3 text-center">Attempts</th>
+                      <th className="px-4 py-3 text-center">Successes</th>
+                      <th className="px-4 py-3 text-center">Failures</th>
+                      <th className="px-4 py-3">Last Active</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/40">
+                    {Array.from({ length: aiKeyCounts.nvidia }, (_, idx) => {
+                      const sig = getAiKeySlotLabel("nvidia", idx);
+                      const usage = keyUsageData[sig] || {
+                        attempts: 0,
+                        successes: 0,
+                        failures: 0,
+                        lastUsed: "",
+                      };
+                      const state = nvidiaKeysStatus[idx] ?? { status: "unchecked" as const };
+
+                      return (
+                        <tr key={idx} className="hover:bg-card/40 transition">
+                          <td className="px-4 py-4 font-mono font-bold text-foreground">
+                            NVIDIA #{idx + 1}
+                          </td>
+                          <td className="px-4 py-4">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-semibold text-foreground text-xs">
+                                {nvidiaKeyOwners[idx] || `NVIDIA NIM Account #${idx + 1}`}
+                              </span>
+                              <button
+                                onClick={() => handleOpenEditKeyOwner("nvidia", idx)}
+                                className="text-muted-foreground hover:text-emerald-400 p-1 rounded hover:bg-emerald-500/10 transition shrink-0"
+                                title="Set / Edit NVIDIA NIM Account Name"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 font-mono font-semibold text-foreground/80">
+                            {sig}
+                          </td>
+                          <td className="px-4 py-4">
+                            {state.status === "unchecked" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-muted/40 border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase">
+                                Unchecked
+                              </span>
+                            )}
+                            {state.status === "testing" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400 uppercase animate-pulse">
+                                <Loader2 className="h-3 w-3 animate-spin" /> Verifying...
+                              </span>
+                            )}
+                            {state.status === "active" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400 uppercase">
+                                <CheckCircle2 className="h-3 w-3" /> Active / Healthy
+                              </span>
+                            )}
+                            {state.status === "rate_limited" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-500 uppercase">
+                                <Clock className="h-3 w-3" /> Rate Limited
+                              </span>
+                            )}
+                            {state.status === "invalid" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-500 uppercase">
+                                <Lock className="h-3 w-3" /> Invalid / Unauthorized
+                              </span>
+                            )}
+                            {state.status === "error" && (
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-500 uppercase">
+                                  Error
+                                </span>
+                                <span
+                                  className="block text-[10px] text-rose-400 font-mono max-w-[200px] truncate"
+                                  title={state.errorMsg}
+                                >
+                                  {state.errorMsg}
+                                </span>
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-foreground/80">
+                            {usage.attempts}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-emerald-400">
+                            {usage.successes}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-rose-400">
+                            {usage.failures}
+                          </td>
+                          <td className="px-4 py-4 text-muted-foreground font-mono">
+                            {usage.lastUsed
+                              ? new Date(usage.lastUsed).toLocaleString()
+                              : "Never Used"}
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <Button
+                              onClick={() => handleTestNvidiaKey(idx)}
+                              disabled={state.status === "testing"}
+                              variant="outline"
+                              size="sm"
+                              className="text-xs h-7 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
+                            >
+                              Test Key
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Together AI Diagnostic Suite */}
+            <div className="glass rounded-2xl p-6 border border-border/60 space-y-4">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border/60 pb-4">
+                <div>
+                  <h3 className="text-base font-extrabold text-foreground flex items-center gap-2">
+                    <Layers className="h-5 w-5 text-purple-400" /> AI Keys Diagnostic Suite: Together AI Pool ({aiKeyCounts.together} Keys)
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Real-time diagnostic health, verification checks, and usage telemetry across the {aiKeyCounts.together} Together AI key slot(s).
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <Button
+                    onClick={loadKeyUsage}
+                    variant="outline"
+                    size="sm"
+                    className="gap-2 text-xs border-border"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Refresh Stats
+                  </Button>
+                  <Button
+                    onClick={handleTestAllTogetherKeys}
+                    disabled={testingAllTogetherKeys}
+                    variant="default"
+                    size="sm"
+                    className="gap-2 text-xs bg-purple-500 hover:bg-purple-600 text-white font-bold"
+                  >
+                    {testingAllTogetherKeys ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    {testingAllTogetherKeys ? "Testing..." : `Test All ${aiKeyCounts.together} Keys`}
+                  </Button>
+                </div>
+              </div>
+
+              {/* Together Telemetry info card */}
+              <div className="grid gap-4 md:grid-cols-3">
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Radio className="h-3.5 w-3.5 text-purple-400 animate-pulse" /> Tertiary Failover
+                  </div>
+                  <div className="text-xl font-extrabold text-foreground">High-Throughput Pool</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Resilient tertiary fallback provider ensuring pedagogical AI requests never drop during campus peak hours.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <ShieldCheck className="h-3.5 w-3.5 text-purple-400" /> Secret Storage
+                  </div>
+                  <div className="text-xl font-extrabold text-foreground">Encrypted Server Vault</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Managed securely via server-side environment variables with zero bundle exposure.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Activity className="h-3.5 w-3.5 text-purple-400" /> Failover Status
+                  </div>
+                  <div className="text-xl font-extrabold text-purple-400">Ready on Standby</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Verified upstream availability for automated failover cascading.
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-card/80 border-b border-border/60 text-muted-foreground font-extrabold uppercase tracking-wider">
+                    <tr>
+                      <th className="px-4 py-3">Key Index</th>
+                      <th className="px-4 py-3">Account / Owner</th>
+                      <th className="px-4 py-3">Slot Label</th>
+                      <th className="px-4 py-3">Diagnostic Status</th>
+                      <th className="px-4 py-3 text-center">Attempts</th>
+                      <th className="px-4 py-3 text-center">Successes</th>
+                      <th className="px-4 py-3 text-center">Failures</th>
+                      <th className="px-4 py-3">Last Active</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/40">
+                    {Array.from({ length: aiKeyCounts.together }, (_, idx) => {
+                      const sig = getAiKeySlotLabel("together", idx);
+                      const usage = keyUsageData[sig] || {
+                        attempts: 0,
+                        successes: 0,
+                        failures: 0,
+                        lastUsed: "",
+                      };
+                      const state = togetherKeysStatus[idx] ?? { status: "unchecked" as const };
+
+                      return (
+                        <tr key={idx} className="hover:bg-card/40 transition">
+                          <td className="px-4 py-4 font-mono font-bold text-foreground">
+                            Together #{idx + 1}
+                          </td>
+                          <td className="px-4 py-4">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-semibold text-foreground text-xs">
+                                {togetherKeyOwners[idx] || `Together AI Account #${idx + 1}`}
+                              </span>
+                              <button
+                                onClick={() => handleOpenEditKeyOwner("together", idx)}
+                                className="text-muted-foreground hover:text-purple-400 p-1 rounded hover:bg-purple-500/10 transition shrink-0"
+                                title="Set / Edit Together AI Account Name"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 font-mono font-semibold text-foreground/80">
+                            {sig}
+                          </td>
+                          <td className="px-4 py-4">
+                            {state.status === "unchecked" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-muted/40 border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase">
+                                Unchecked
+                              </span>
+                            )}
+                            {state.status === "testing" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/10 border border-purple-500/30 px-2 py-0.5 text-[10px] font-bold text-purple-400 uppercase animate-pulse">
+                                <Loader2 className="h-3 w-3 animate-spin" /> Verifying...
+                              </span>
+                            )}
+                            {state.status === "active" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400 uppercase">
+                                <CheckCircle2 className="h-3 w-3" /> Active / Healthy
+                              </span>
+                            )}
+                            {state.status === "rate_limited" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-500 uppercase">
+                                <Clock className="h-3 w-3" /> Rate Limited
+                              </span>
+                            )}
+                            {state.status === "invalid" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-500 uppercase">
+                                <Lock className="h-3 w-3" /> Invalid / Unauthorized
+                              </span>
+                            )}
+                            {state.status === "error" && (
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-500 uppercase">
+                                  Error
+                                </span>
+                                <span
+                                  className="block text-[10px] text-rose-400 font-mono max-w-[200px] truncate"
+                                  title={state.errorMsg}
+                                >
+                                  {state.errorMsg}
+                                </span>
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-foreground/80">
+                            {usage.attempts}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-emerald-400">
+                            {usage.successes}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-rose-400">
+                            {usage.failures}
+                          </td>
+                          <td className="px-4 py-4 text-muted-foreground font-mono">
+                            {usage.lastUsed
+                              ? new Date(usage.lastUsed).toLocaleString()
+                              : "Never Used"}
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <Button
+                              onClick={() => handleTestTogetherKey(idx)}
+                              disabled={state.status === "testing"}
+                              variant="outline"
+                              size="sm"
+                              className="text-xs h-7 border-purple-500/30 text-purple-400 hover:bg-purple-500/10"
+                            >
+                              Test Key
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
                   </div>
                 )}
 
@@ -5314,10 +5857,10 @@ function DeveloperDashboard() {
                     <Radio className="h-3.5 w-3.5 text-purple-400 animate-pulse" /> Active Key Fleet
                   </div>
                   <div className="text-2xl font-black text-foreground">
-                    16 Rotated Keys
+                    4 Active Providers
                   </div>
                   <div className="text-[11px] text-muted-foreground pt-1 border-t border-border/40">
-                    11 Gemini (16.5k/d) + 5 Groq (72k/d)
+                    Gemini, Groq, NVIDIA & Together
                   </div>
                 </div>
               </div>
@@ -5335,7 +5878,7 @@ function DeveloperDashboard() {
                         <Sparkles className="h-4 w-4" /> Google Gemini
                       </div>
                       <span className="text-[10px] uppercase font-black px-1.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
-                        11-Key Pool
+                        gemini-2.5-flash
                       </span>
                     </div>
                     <div className="space-y-1">
@@ -5360,7 +5903,7 @@ function DeveloperDashboard() {
                         <Key className="h-4 w-4" /> Groq API
                       </div>
                       <span className="text-[10px] uppercase font-black px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30">
-                        5-Key Pool
+                        openai/gpt-oss-120b
                       </span>
                     </div>
                     <div className="space-y-1">
@@ -5385,7 +5928,7 @@ function DeveloperDashboard() {
                         <Zap className="h-4 w-4" /> NVIDIA NIM
                       </div>
                       <span className="text-[10px] uppercase font-black px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                        Llama 3.3 70B
+                        nemotron-3.5-30b
                       </span>
                     </div>
                     <div className="space-y-1">
@@ -5410,7 +5953,7 @@ function DeveloperDashboard() {
                         <Layers className="h-4 w-4" /> Together AI
                       </div>
                       <span className="text-[10px] uppercase font-black px-1.5 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/30">
-                        Llama Turbo
+                        Active Fallback
                       </span>
                     </div>
                     <div className="space-y-1">

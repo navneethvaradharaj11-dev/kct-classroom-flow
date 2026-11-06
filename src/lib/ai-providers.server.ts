@@ -423,6 +423,14 @@ const DIAGNOSTIC_ENDPOINTS: Record<
     url: "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
     header: (key) => ({ "x-goog-api-key": key }),
   },
+  nvidia: {
+    url: "https://integrate.api.nvidia.com/v1/models",
+    header: (key) => ({ Authorization: `Bearer ${key}` }),
+  },
+  together: {
+    url: "https://api.together.xyz/v1/models",
+    header: (key) => ({ Authorization: `Bearer ${key}` }),
+  },
 };
 
 /** Checks one configured key slot. Returns only a sanitized status, never key material. */

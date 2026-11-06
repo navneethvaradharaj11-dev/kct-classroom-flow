@@ -131,7 +131,13 @@ export async function generateIntegritySummary(
 
 /** Non-secret label for a configured key slot. Contains no key material. */
 export function getAiKeySlotLabel(provider: AiKeyProvider, index: number): string {
-  return `${provider === "groq" ? "Groq" : "Gemini"} slot #${index + 1}`;
+  const labels: Record<AiKeyProvider, string> = {
+    groq: "Groq",
+    gemini: "Gemini",
+    nvidia: "NVIDIA",
+    together: "Together",
+  };
+  return `${labels[provider] ?? provider} slot #${index + 1}`;
 }
 
 /** Number of key slots configured on the server for each provider. */

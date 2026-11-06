@@ -345,6 +345,8 @@ export async function handleAiKeyInventory(
   return {
     groq: Math.min(getProviderKeys(deps.env, "groq").length, AI_LIMITS.maxKeySlots),
     gemini: Math.min(getProviderKeys(deps.env, "gemini").length, AI_LIMITS.maxKeySlots),
+    nvidia: Math.min(getProviderKeys(deps.env, "nvidia").length, AI_LIMITS.maxKeySlots),
+    together: Math.min(getProviderKeys(deps.env, "together").length, AI_LIMITS.maxKeySlots),
   };
 }
 
