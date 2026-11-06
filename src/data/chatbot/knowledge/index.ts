@@ -1,4 +1,5 @@
 import type { KnowledgeItem } from "./types";
+import { conversationalGreetingsKnowledge } from "./00-conversational-greetings";
 import { platformOverviewKnowledge } from "./01-platform-overview";
 import { kctPulseFeaturesKnowledge } from "./02-kct-pulse-features";
 import { studentWorkflowsKnowledge } from "./03-student-workflows";
@@ -15,6 +16,9 @@ import { loginAuthenticationKnowledge } from "./13-login-authentication";
 import { troubleshootingKnowledge } from "./14-troubleshooting";
 import { faqsKnowledge } from "./15-faqs";
 import { privacySecurityKnowledge } from "./16-privacy-security";
+import { departmentCurriculaKnowledge } from "./17-department-curricula";
+import { aiEngineProvidersKnowledge } from "./18-ai-engine-providers";
+import { kctCampusLifeKnowledge } from "./19-kct-campus-life";
 
 export * from "./types";
 
@@ -23,6 +27,7 @@ export * from "./types";
  * Maintained locally with 0 external API dependencies.
  */
 export const ALL_KNOWLEDGE_ITEMS: KnowledgeItem[] = [
+  ...conversationalGreetingsKnowledge,
   ...platformOverviewKnowledge,
   ...kctPulseFeaturesKnowledge,
   ...studentWorkflowsKnowledge,
@@ -39,6 +44,9 @@ export const ALL_KNOWLEDGE_ITEMS: KnowledgeItem[] = [
   ...troubleshootingKnowledge,
   ...faqsKnowledge,
   ...privacySecurityKnowledge,
+  ...departmentCurriculaKnowledge,
+  ...aiEngineProvidersKnowledge,
+  ...kctCampusLifeKnowledge,
 ];
 
 /**

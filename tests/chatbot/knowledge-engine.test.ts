@@ -193,6 +193,12 @@ describe("KCT PULSE Local Knowledge Chatbot Engine", () => {
       { query: "qizzes and pols", mustContainInAnswer: "Poll" },
       { query: "where do i see the attendence?", mustContainInAnswer: "attendance" },
       { query: "how do i...", expectFallback: true },
+      // Conversational & Greetings (5)
+      { query: "hi", mustContainInAnswer: "welcome to kct pulse" },
+      { query: "hello there", mustContainInAnswer: "welcome to kct pulse" },
+      { query: "good morning", mustContainInAnswer: "welcome to kct pulse" },
+      { query: "who are you", mustContainInAnswer: "pulse ai assistant" },
+      { query: "thank you so much", mustContainInAnswer: "welcome" },
     ];
 
     const fallbackExpected =

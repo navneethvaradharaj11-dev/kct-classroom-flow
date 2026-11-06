@@ -161,6 +161,11 @@ const STOP_WORDS = new Set([
 
 // Common semantic synonyms mapping to expand user intents
 const SYNONYMS: Record<string, string[]> = {
+  hi: ["hello", "hey", "greeting", "welcome"],
+  hello: ["hi", "hey", "greeting", "welcome"],
+  hey: ["hi", "hello", "greeting", "welcome"],
+  help: ["guide", "assist", "features", "overview"],
+  ai: ["model", "nvidia", "groq", "gemini", "together"],
   create: ["author", "make", "generate", "build", "launch"],
   test: ["quiz", "exam", "assessment"],
   quiz: ["question", "test", "mcq"],
@@ -300,6 +305,14 @@ export function searchKnowledge(query: string, limit = 3): SearchResult[] {
     let score = 0;
     const matchedKeywords: string[] = [];
 
+    // 0. Exact match on raw declared keyword (e.g. "hi", "ai", "qr", "cse", "kct")
+    for (const kw of entry.rawKeywords) {
+      if (kw === cleanQuery) {
+        score += 10.0;
+        matchedKeywords.push(kw);
+      }
+    }
+
     // 1. Exact phrase matching in phrases / title (Highest boost)
     for (const phrase of entry.rawPhrases) {
       if (phrase.length > 3 && cleanQuery.includes(phrase)) {
@@ -383,6 +396,66 @@ export function queryKnowledgeBase(
       sources: [],
       confidence: 0,
     };
+  }
+
+  const clean = trimmed.toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim();
+
+  // 1. Direct conversational greetings: "hi", "hello", "hey", "greetings", "good morning", etc.
+  if (
+    /^(hi|hello|hey|heya|howdy|yo|sup|greetings|namaste|vanakkam)(\s.*)?$/i.test(clean) ||
+    /^(good\s+(morning|afternoon|evening|day))(\s.*)?$/i.test(clean)
+  ) {
+    const greetingItem = ALL_KNOWLEDGE_ITEMS.find((k) => k.id === "kb-greeting-welcome");
+    if (greetingItem) {
+      return {
+        answer: greetingItem.content,
+        sources: [{ id: greetingItem.id, title: greetingItem.title, category: greetingItem.category }],
+        confidence: 10.0,
+        suggestedFollowUps: [
+          "How do students join a session?",
+          "How do I create a new quiz?",
+          "How to embed live polls into Google Slides?",
+        ],
+      };
+    }
+  }
+
+  // 2. Identity / Capabilities check: "who are you", "what can you do", "help", etc.
+  if (
+    /^(who\s+are\s+you|what\s+is\s+your\s+name|what\s+are\s+you|what\s+can\s+you\s+do|how\s+can\s+you\s+help|help(\s+me)?|what\s+is\s+this(\s+bot)?)(\s.*)?$/i.test(clean)
+  ) {
+    const identityItem = ALL_KNOWLEDGE_ITEMS.find((k) => k.id === "kb-bot-identity");
+    if (identityItem) {
+      return {
+        answer: identityItem.content,
+        sources: [{ id: identityItem.id, title: identityItem.title, category: identityItem.category }],
+        confidence: 10.0,
+        suggestedFollowUps: [
+          "What is KCT PULSE?",
+          "How do quizzes work?",
+          "What AI models power the platform?",
+        ],
+      };
+    }
+  }
+
+  // 3. Appreciation / Gratitude / Goodbye check
+  if (
+    /^(thanks|thank\s+you|tysm|thx|appreciate\s+it|bye|goodbye|see\s+you)(\s.*)?$/i.test(clean)
+  ) {
+    const thanksItem = ALL_KNOWLEDGE_ITEMS.find((k) => k.id === "kb-app-appreciation");
+    if (thanksItem) {
+      return {
+        answer: thanksItem.content,
+        sources: [{ id: thanksItem.id, title: thanksItem.title, category: thanksItem.category }],
+        confidence: 10.0,
+        suggestedFollowUps: [
+          "How do I export PDF reports?",
+          "How to embed into PowerPoint?",
+          "How does engagement scoring work?",
+        ],
+      };
+    }
   }
 
   // Follow-up context extraction: if user query is very short, supplement with prior user turns

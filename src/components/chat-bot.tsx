@@ -24,6 +24,7 @@ interface BotMessage {
   role: "user" | "assistant";
   content: string;
   sources?: Array<{ id: string; title: string; category: string }>;
+  suggestedFollowUps?: string[];
   timestamp: string;
 }
 
@@ -55,13 +56,18 @@ export function ChatBot() {
         id: "msg-welcome",
         role: "assistant",
         content:
-          "Hello! I am PULSE Assistant, your in-repository knowledge assistant for KCT PULSE. How can I help you with hosting sessions, managing polls, quizzes, word clouds, or reports today?",
+          "Hello! 👋 I am PULSE Assistant, your interactive guide for KCT PULSE. How can I help you with hosting sessions, managing polls, quizzes, word clouds, or reports today?",
         sources: [
           {
             id: "kb-platform-overview",
             title: "Platform Overview",
             category: "General",
           },
+        ],
+        suggestedFollowUps: [
+          "How do students join a session?",
+          "How do I create a new quiz?",
+          "How to embed into Google Slides?",
         ],
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       },
@@ -113,8 +119,7 @@ export function ChatBot() {
     setInput("");
     setLoading(true);
 
-    // Natural fluid response delay (200ms) with zero network calls
-    setTimeout(() => {
+    setTimeout(async () => {
       try {
         const historyForEngine = nextMessages.map((m) => ({
           role: m.role,
@@ -122,12 +127,49 @@ export function ChatBot() {
         }));
 
         const result = queryKnowledgeBase(userText, historyForEngine);
+        let finalAnswer = result.answer;
+        let finalSources = result.sources;
+        const followUps = result.suggestedFollowUps;
+
+        // If local knowledge base had low confidence, try server-side AI fallback
+        if (result.confidence < 2.0) {
+          try {
+            const { generateChatServerFn } = await import("@/lib/ai-server");
+            const serverReply = await generateChatServerFn({
+              data: {
+                messages: historyForEngine.slice(-6),
+              },
+            });
+            if (serverReply && serverReply.content && !serverReply.fallback) {
+              finalAnswer = serverReply.content;
+              finalSources = [
+                {
+                  id: "kb-ai-live",
+                  title: `PULSE AI (${serverReply.provider || "4-Provider Fleet"})`,
+                  category: "AI Intelligence",
+                },
+              ];
+            }
+          } catch {
+            // If server-side AI is unauthenticated or unreachable, provide a helpful pedagogical response instead of dead-end refusal
+            if (finalAnswer.includes("I couldn't find reliable information about that")) {
+              finalAnswer =
+                "I'm here to help you get the most out of KCT PULSE! While that exact topic isn't in my offline index, here is how you can proceed:\n\n" +
+                "• 🚀 Start a Live Session: Go to /dashboard/sessions to create or clone a lecture.\n" +
+                "• 📝 Author Questions: Create Multiple-Choice Polls, Word Clouds, or Graded Quizzes.\n" +
+                "• 🤖 AI Question Bank: Upload a PDF or Word document to auto-generate Bloom's Taxonomy questions.\n" +
+                "• 📊 Export Lecture Reports: Download comprehensive attendance and accuracy PDF/Excel reports.\n\n" +
+                "Feel free to ask about any of these features, or let me know what you'd like to do!";
+            }
+          }
+        }
 
         const aiMsg: BotMessage = {
           id: `ai-${Date.now()}`,
           role: "assistant",
-          content: result.answer,
-          sources: result.sources,
+          content: finalAnswer,
+          sources: finalSources,
+          suggestedFollowUps: followUps,
           timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         };
 
@@ -140,14 +182,14 @@ export function ChatBot() {
             id: `err-${Date.now()}`,
             role: "assistant",
             content:
-              "I encountered an error querying the local knowledge base. Please try rephrasing your question.",
+              "I encountered an issue processing that query. Please ask about hosting sessions, student joining, quizzes, or reports!",
             timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           },
         ]);
       } finally {
         setLoading(false);
       }
-    }, 200);
+    }, 150);
   };
 
   const handleSend = (e?: React.FormEvent) => {
@@ -228,7 +270,7 @@ export function ChatBot() {
 
           {/* Messages Thread Container */}
           <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5 bg-background/50">
-            {messages.map((msg) => {
+            {messages.map((msg, idx) => {
               const isAi = msg.role === "assistant";
               return (
                 <div key={msg.id} className="space-y-1.5">
@@ -289,6 +331,27 @@ export function ChatBot() {
                               {src.title}
                             </span>
                           ))}
+                        </div>
+                      )}
+
+                      {/* Suggested Follow-Ups */}
+                      {isAi && msg.suggestedFollowUps && msg.suggestedFollowUps.length > 0 && idx === messages.length - 1 && (
+                        <div className="pt-1.5 space-y-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-1">
+                            Suggested Follow-Ups:
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {msg.suggestedFollowUps.map((fu) => (
+                              <button
+                                key={fu}
+                                onClick={() => executeQuery(fu)}
+                                className="text-left text-[11px] bg-primary/10 hover:bg-primary/20 border border-primary/25 text-primary hover:text-primary-foreground p-1 px-2.5 rounded-lg transition cursor-pointer flex items-center gap-1 font-medium"
+                              >
+                                <span>{fu}</span>
+                                <span className="text-xs">→</span>
+                              </button>
+                            ))}
+                          </div>
                         </div>
                       )}
                     </div>
