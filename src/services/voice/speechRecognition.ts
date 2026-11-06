@@ -355,8 +355,8 @@ export function useVoiceRecognition({
 
   /**
    * Primary entry point invoked via user microphone click.
-   * Always actively attempts to acquire microphone and start speech recognition,
-   * without blocking retries.
+   * Prompts for permission within the active user gesture context,
+   * then starts speech recognition.
    */
   const startListening = useCallback(async () => {
     if (!isSpeechRecognitionSupported()) {
@@ -366,6 +366,37 @@ export function useVoiceRecognition({
     }
 
     setPermissionState("requesting-permission");
+
+    // Pre-flight permission verification directly inside user click gesture
+    if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((track) => track.stop());
+        setPermissionState("granted");
+      } catch (err: any) {
+        console.warn("[Voice Input] getUserMedia error:", err);
+        if (
+          err?.name === "NotAllowedError" ||
+          err?.name === "PermissionDeniedError" ||
+          err?.message?.includes?.("denied")
+        ) {
+          setPermissionState("denied");
+          toast.error("Microphone access is blocked in browser settings.", {
+            description: "Click the tune/lock icon in your browser address bar to allow Microphone, then click Retry.",
+            action: {
+              label: "Retry",
+              onClick: () => {
+                setPermissionState("idle");
+                startListening();
+              },
+            },
+            duration: 8000,
+          });
+          return;
+        }
+      }
+    }
+
     startRecognitionInstance();
   }, [startRecognitionInstance]);
 
