@@ -30,6 +30,7 @@ export interface SpeechRecognitionWrapper {
   lang: string;
   start(): void;
   stop(): void;
+  abort?(): void;
   onstart: (() => void) | null;
   onresult: ((event: SpeechRecognitionEvent) => void) | null;
   onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
@@ -67,9 +68,8 @@ export const BLOCKED_MICROPHONE_MSG =
  * Returns true if the current environment supports the Web Speech API.
  */
 export function isSpeechRecognitionSupported(): boolean {
-  if (typeof window === "undefined") return false;
-  const win = window as any;
-  return !!(win.SpeechRecognition || win.webkitSpeechRecognition);
+  const win: any = typeof window !== "undefined" ? window : globalThis;
+  return !!(win?.SpeechRecognition || win?.webkitSpeechRecognition);
 }
 
 /**
@@ -83,7 +83,7 @@ export function getSpeechRecognition(
 ): SpeechRecognitionWrapper | null {
   if (!isSpeechRecognitionSupported()) return null;
 
-  const win = window as any;
+  const win: any = typeof window !== "undefined" ? window : globalThis;
   const SpeechRecognitionConstructor =
     win.SpeechRecognition || win.webkitSpeechRecognition;
 
@@ -130,6 +130,8 @@ export function useVoiceRecognition({
   const [isListening, setIsListening] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState("");
   const recognitionRef = useRef<SpeechRecognitionWrapper | null>(null);
+  const isListeningRef = useRef(false);
+  const explicitStopRef = useRef(false);
 
   // Sync listening state change to caller if callback provided
   useEffect(() => {
@@ -193,6 +195,8 @@ export function useVoiceRecognition({
   }, []);
 
   const stopListening = useCallback(() => {
+    explicitStopRef.current = true;
+    isListeningRef.current = false;
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -205,14 +209,19 @@ export function useVoiceRecognition({
   }, []);
 
   /**
-   * Internal routine to instantiate and start SpeechRecognition
-   * once microphone permission is established.
+   * Internal routine to instantiate and start SpeechRecognition.
+   * Directly activates native SpeechRecognition, which triggers the browser prompt if needed.
+   * If not allowed, falls back to requesting getUserMedia to trigger the prompt.
    */
-  const startRecognition = useCallback(() => {
-    // Clean up previous instance if running
+  const startRecognitionInstance = useCallback(() => {
+    // 1. Clean up and abort previous instance if running
     if (recognitionRef.current) {
       try {
-        recognitionRef.current.stop();
+        if (typeof recognitionRef.current.abort === "function") {
+          recognitionRef.current.abort();
+        } else {
+          recognitionRef.current.stop();
+        }
       } catch {
         // ignore
       }
@@ -227,11 +236,13 @@ export function useVoiceRecognition({
         return;
       }
 
+      explicitStopRef.current = false;
       recognition.continuous = true;
       recognition.interimResults = true;
       recognition.lang = language;
 
       recognition.onstart = () => {
+        isListeningRef.current = true;
         setIsListening(true);
         setPermissionState("listening");
       };
@@ -259,20 +270,64 @@ export function useVoiceRecognition({
 
           onTranscriptFinal?.(newCombined);
           onTranscriptChange?.(newCombined);
+        } else if (currentInterim.trim()) {
+          const newCombined =
+            appendMode && currentValue.trim()
+              ? `${currentValue.trim()} ${currentInterim.trim()}`
+              : currentInterim.trim();
+          onTranscriptChange?.(newCombined);
         }
       };
 
-      recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
+      recognition.onerror = async (event: SpeechRecognitionErrorEvent) => {
         console.warn("[Voice Input] Speech recognition error event:", event.error);
+
+        if (event.error === "no-speech" || event.error === "aborted") {
+          // Normal pause or user cancel; return cleanly to idle without alerting
+          isListeningRef.current = false;
+          setIsListening(false);
+          setPermissionState("idle");
+          return;
+        }
+
+        isListeningRef.current = false;
         setIsListening(false);
 
         if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-          // Native browser permission was denied or blocked
+          // Attempt getUserMedia fallback to prompt the user directly via media stream
+          if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
+            try {
+              const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+              stream.getTracks().forEach((track) => track.stop());
+              setPermissionState("granted");
+              // User granted permission via prompt! Start recognition immediately
+              setTimeout(() => {
+                startRecognitionInstance();
+              }, 100);
+              return;
+            } catch (gumErr: any) {
+              console.warn("[Voice Input] getUserMedia fallback also denied:", gumErr);
+            }
+          }
+
           setPermissionState("denied");
-          toast.error(BLOCKED_MICROPHONE_MSG);
-        } else if (event.error === "no-speech") {
-          // Silence timeout, stay ready
-          setPermissionState("idle");
+          toast.error("Microphone access is blocked in browser settings.", {
+            description: "Click the 🔒 icon in your browser address bar to allow Microphone, then click Retry.",
+            action: {
+              label: "Retry",
+              onClick: () => {
+                setPermissionState("idle");
+                startRecognitionInstance();
+              },
+            },
+            duration: 8000,
+          });
+        } else if (event.error === "audio-capture") {
+          setPermissionState("error");
+          toast.error("No microphone hardware detected. Please check your audio input device.");
+        } else if (event.error === "network") {
+          setPermissionState("error");
+          toast.error("Voice recognition network issue. Please check your internet connection.");
         } else {
           setPermissionState("error");
           toast.error(`Voice dictation error: ${event.error}`);
@@ -280,6 +335,7 @@ export function useVoiceRecognition({
       };
 
       recognition.onend = () => {
+        isListeningRef.current = false;
         setIsListening(false);
         setInterimTranscript("");
         setPermissionState((prev) => (prev === "listening" ? "idle" : prev));
@@ -290,16 +346,17 @@ export function useVoiceRecognition({
       recognition.start();
     } catch (err: unknown) {
       console.error("[Voice Input] Failed to start recognition:", err);
+      isListeningRef.current = false;
       setIsListening(false);
       setPermissionState("error");
-      toast.error("Could not activate microphone. Check browser permissions.");
+      toast.error("Could not activate microphone. Click to retry.");
     }
   }, [language, appendMode, currentValue, onTranscriptFinal, onTranscriptChange]);
 
   /**
-   * Primary entry point invoked exclusively via user microphone click.
-   * Requests getUserMedia({ audio: true }) to trigger native browser prompt on first use,
-   * immediately stops temporary media tracks, then initiates SpeechRecognition.
+   * Primary entry point invoked via user microphone click.
+   * Always actively attempts to acquire microphone and start speech recognition,
+   * without blocking retries.
    */
   const startListening = useCallback(async () => {
     if (!isSpeechRecognitionSupported()) {
@@ -308,55 +365,9 @@ export function useVoiceRecognition({
       return;
     }
 
-    // Do NOT repeatedly request permission when user already selected Block
-    if (permissionState === "denied") {
-      toast.error(BLOCKED_MICROPHONE_MSG);
-      return;
-    }
-
-    // If permission was already granted, do not unnecessarily request permission again; start immediately
-    if (permissionState === "granted") {
-      startRecognition();
-      return;
-    }
-
-    // If getUserMedia is unavailable in environment, fall back safely to SpeechRecognition directly
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      startRecognition();
-      return;
-    }
-
     setPermissionState("requesting-permission");
-
-    try {
-      // 1. Explicitly request microphone permission via getUserMedia directly on user click
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-
-      // 2. Stop temporary MediaStream tracks immediately to release the audio hardware
-      stream.getTracks().forEach((track) => track.stop());
-
-      setPermissionState("granted");
-
-      // Then start the existing Web Speech API recognition
-      startRecognition();
-    } catch (err: any) {
-      console.warn("[Voice Input] getUserMedia error:", err);
-      setIsListening(false);
-
-      if (
-        err?.name === "NotAllowedError" ||
-        err?.name === "PermissionDeniedError" ||
-        err?.message?.includes?.("denied")
-      ) {
-        // User denied permission in browser prompt or origin is blocked
-        setPermissionState("denied");
-        toast.error(BLOCKED_MICROPHONE_MSG);
-      } else {
-        setPermissionState("error");
-        toast.error("Microphone access could not be acquired.");
-      }
-    }
-  }, [permissionState, startRecognition]);
+    startRecognitionInstance();
+  }, [startRecognitionInstance]);
 
   const toggleListening = useCallback(() => {
     if (isListening) {

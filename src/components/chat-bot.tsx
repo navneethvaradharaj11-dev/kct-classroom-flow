@@ -432,6 +432,7 @@ export function ChatBot() {
             />
             <VoiceInputButton
               currentValue={input}
+              onTranscriptChange={(txt) => setInput(txt)}
               onTranscriptFinal={(txt) => executeQuery(txt)}
               onListeningChange={setIsVoiceListening}
               size="icon"

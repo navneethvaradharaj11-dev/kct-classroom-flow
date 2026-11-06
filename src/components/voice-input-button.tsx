@@ -81,7 +81,7 @@ export function VoiceInputButton({
       case "requesting-permission":
         return "Requesting microphone permission...";
       case "denied":
-        return VOICE_MESSAGES.denied;
+        return "Microphone access blocked. Click to retry or allow in site settings";
       case "error":
         return "Voice input error. Click to retry";
       case "idle":
@@ -144,7 +144,7 @@ export function VoiceInputButton({
             <Mic
               className={cn(
                 "h-4 w-4",
-                permissionState === "denied" ? "text-destructive/70" : "text-primary",
+                permissionState === "denied" ? "text-amber-400 hover:text-amber-300" : "text-primary",
               )}
             />
             {size !== "icon" && <span className="text-xs">{buttonText}</span>}
