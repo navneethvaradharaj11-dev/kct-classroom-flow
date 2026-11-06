@@ -46,15 +46,15 @@ export const facultyDashboardKnowledge: KnowledgeItem[] = [
     summary:
       "Standard 8-step teaching workflow from sign-in and question preparation to running live lectures and exporting reports.",
     content:
-      "The Faculty Guide (`/dashboard/guide`) outlines the standardized 8-step lecture lifecycle:\n" +
-      "1. Sign in: Faculty logs in with their @kct.ac.in institutional account.\n" +
-      "2. Create session: Create a lecture from scratch or clone a curated department template.\n" +
-      "3. Add questions: Author MCQs, word clouds, or polls with custom time limits and images.\n" +
-      "4. AI generate (optional): Upload a lecture PDF/DOCX to auto-generate questions.\n" +
-      "5. Share with students: Project the alphanumeric session code or auditorium QR code.\n" +
-      "6. Run live: Launch questions individually, activate all at once, or use Auto Play.\n" +
-      "7. Review responses: Watch student submissions morph live on animated charts.\n" +
-      "8. Export report: Download official PDF/Excel archives for academic accreditation and records.",
+      "The Advanced Faculty Guide (`/dashboard/guide`) provides an end-to-end pedagogical and technical playbook for KCT faculty:\n" +
+      "1. Institutional SSO: Verified institutional sign-in with instant admin approval.\n" +
+      "2. Session Workspaces: Create custom lectures or clone ready-made department curriculum templates (CSE, IT, EEE, ECE, Mech).\n" +
+      "3. 3 Question Formats: Author Live Polls (formative pulse), Graded Quizzes (MCQs with points & correctness), or Word Clouds (real-time keyword clustering).\n" +
+      "4. AI Question Studio: 4-provider failover fleet (Gemini, Groq, NVIDIA NIM, Together AI) auto-tags Bloom's Taxonomy levels (L1 to L6).\n" +
+      "5. Zero-Friction Student Access: Projectable high-contrast QR code, 6-character shortcode, or direct URL with zero app downloads or logins required.\n" +
+      "6. Presentation Integration: Embed live session widgets directly into PowerPoint (via Web Viewer) or Google Slides iframes, or use dual-monitor Projector HUD.\n" +
+      "7. Exam Proctoring Shield: Page Visibility API detects tab-switches and window minimizes; 10s adaptive heartbeats log network quality.\n" +
+      "8. NBA / NAAC Accreditation Dossiers: Generate comprehensive multi-page PDF dossiers and itemized Excel matrices for OBE Course Attainment files.",
     keywords: [
       "guide",
       "manual",
@@ -65,11 +65,19 @@ export const facultyDashboardKnowledge: KnowledgeItem[] = [
       "tutorial",
       "walkthrough",
       "pictorial workflow",
+      "advanced guide",
+      "faculty guide",
+      "blooms taxonomy",
+      "slides embed",
+      "powerpoint embed",
+      "nba accreditation",
+      "proctoring",
     ],
     suggestedQuestions: [
-      "What are the steps to conduct a live lecture?",
-      "How do I share a session with my students?",
-      "Can I run questions automatically?",
+      "What is in the Advanced Faculty Guide?",
+      "How do I embed KCT PULSE into PowerPoint or Google Slides?",
+      "How does Bloom's Taxonomy question generation work?",
+      "What proctoring features are included in KCT PULSE?",
     ],
     relatedTopics: ["kb-faculty-workflows", "kb-session-management"],
   },

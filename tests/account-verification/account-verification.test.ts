@@ -64,3 +64,4 @@ describe("Account Verification Service", () => {
     expect(registry["uid-2"]?.verified).toBe(true);
   });
 });
+
