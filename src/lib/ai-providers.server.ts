@@ -41,14 +41,14 @@ export const PROVIDER_DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
   nvidia: {
     label: "NVIDIA NIM",
     url: "https://integrate.api.nvidia.com/v1/chat/completions",
-    defaultModel: "meta/llama-3.3-70b-instruct",
+    defaultModel: "nvidia/nemotron-3.5-lightning-30b-a3b",
     keysEnv: "NVIDIA_API_KEYS",
     modelEnv: "NVIDIA_MODEL",
   },
   groq: {
     label: "Groq",
     url: "https://api.groq.com/openai/v1/chat/completions",
-    defaultModel: "llama-3.3-70b-8192",
+    defaultModel: "openai/gpt-oss-120b",
     keysEnv: "GROQ_API_KEYS",
     modelEnv: "GROQ_MODEL",
   },

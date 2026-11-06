@@ -2706,7 +2706,7 @@ function DeveloperDashboard() {
                           <span>AI Key Pools</span>
                         </div>
                         <span className="font-bold text-foreground">
-                          16 Keys (Gemini & Groq)
+                          4 Active Providers (Gemini, Groq, NVIDIA, Together)
                         </span>
                       </div>
 
