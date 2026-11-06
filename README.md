@@ -92,10 +92,11 @@ The project includes thorough technical and governance documentation located in 
 - **Statistical Insufficient Sample Guard:** Built-in sample thresholding (`N < 5`) with neutral pedagogical alerts to prevent premature classification before statistically reliable observations are recorded.
 - **Participant Identity & Roll Number Badging:** Automatic extraction of institutional roll numbers (e.g., `25BIT057`) rendered in highlighted badge chips alongside deterministic color-coded initials avatars.
 
-### 🛡️ 6. Security Intelligence & WAF Telemetry (`/dashboard/security` & `/developer-waf`)
-- **KCT SHIELD WAF Console (`/developer-waf`):** Dedicated security monitoring console with authorized developer authentication, Token Bucket rate limiting, packet inspection, and real-time threat telemetry.
+### 🛡️ 6. Security Intelligence & WAF Telemetry (`/dashboard/security` & `/dashboard/developer-waf`)
+- **KCT SHIELD WAF Console (`/dashboard/developer-waf`):** Dedicated security monitoring console with authorized administrator authentication, Token Bucket rate limiting, packet inspection, firewall rule engine, and real-time threat telemetry (legacy `/developer-waf` automatically redirects to `/dashboard/developer-waf`).
 - **Layered Defense Telemetry:** Behavioral anomaly detection, rapid response velocity traps, and rate limiting metrics.
 - **Edge Security Headers:** Strict CSP, HSTS, X-Content-Type-Options, and frame ancestor restrictions.
+- **Feedback & Support Pipeline:** Direct Web3Forms integration delivering feedback and error reports directly to `navneeth.varadharaj11@gmail.com` with anti-abuse honeypots.
 
 ### 👨‍💻 7. Developer Telemetry & Faculty Monitoring (`/developer`)
 - **Gated Access:** Protected by authorized developer credential verification and `public.is_platform_admin()` database role verification.
@@ -137,17 +138,18 @@ Mobile Session Card Layout (320px–767px)
 ## 🤖 Multi-Provider AI & Proctoring Intelligence
 
 ### Multi-Provider Fallback Chain
-KCT PULSE integrates a resilient runtime failover AI pipeline (`src/lib/ai-service.ts`) executing through server-side functions to protect private API tokens:
+KCT PULSE integrates a resilient, verified runtime failover AI pipeline (`src/lib/ai-providers.server.ts` & `src/lib/ai-service.ts`) executing through server-side functions to protect private API tokens with zero browser leakage:
 
 ```mermaid
 graph LR
-    User[Faculty Request] --> Primary[NVIDIA NIM: Llama-3.1-70B]
-    Primary -->|On Timeout/Rate Limit| Fallback1[Groq: Llama-3.3-70B]
-    Fallback1 -->|On Error| Fallback2[Google Gemini 2.5]
-    Fallback2 -->|On Error| Fallback3[Together AI: Mixtral]
-    Fallback3 --> Result[Structured Output]
+    User[Faculty Request] --> Primary["NVIDIA NIM (nemotron-3.5-lightning-30b)"]
+    Primary -->|On Rate Limit / 429| Fallback1["Groq (openai/gpt-oss-120b)"]
+    Fallback1 -->|On Error / 5xx| Fallback2["Google Gemini (gemini-2.5-flash)"]
+    Fallback2 -->|On Fallback| Fallback3["Together AI"]
+    Fallback3 --> Result[Structured JSON Question Bank]
 ```
 
+- **4 Active Verified Providers:** Google Gemini (`gemini-2.5-flash`), Groq (`openai/gpt-oss-120b`), NVIDIA NIM (`nvidia/nemotron-3.5-lightning-30b-a3b`), and Together AI with automated health checking and real-time round-robin failover.
 - **AI Question Generator:** Auto-generates high-level Bloom's Taxonomy questions across four complexity levels with automated distractors from course PDF/DOCX uploads.
 
 ### 📚 Local Repository Knowledge-Based Chatbot (`<ChatBot />`)
@@ -271,9 +273,11 @@ $$ LANGUAGE sql STABLE;
 | `/dashboard/intelligence` | Classroom ML Analytics & Student Engagement Scoring | Authenticated Faculty |
 | `/dashboard/security` | Security Intelligence, WAF Metrics & Anomaly Detection | Authenticated Faculty |
 | `/dashboard/reports` | Session Archival & PDF Analytical Reports | Authenticated Faculty |
+| `/dashboard/developer-waf` | KCT SHIELD WAF Portal (Packet Stream, Rule Engine, Token Bucket) | Authorized Administrator |
+| `/developer-waf` | Legacy redirect to `/dashboard/developer-waf` | Redirect |
 | `/join/$code` | Student Participation Screen (Polls, Word Clouds, Quizzes) | Public (Students) |
 | `/embed/$code` | Projector Embed View for PowerPoint & Google Slides | Public (Embedded) |
-| `/developer` | System Telemetry, Login Audit Trail & Database Health | Verified @kct.ac.in administrator account |
+| `/developer` / `/dashboard/developer` | System Telemetry, Login Audit Trail, 4 AI Provider Diagnostics & Health | Verified @kct.ac.in administrator |
 
 ---
 
@@ -315,14 +319,23 @@ VITE_FIREBASE_STORAGE_BUCKET="kct-classroom-flow.appspot.com"
 VITE_FIREBASE_MESSAGING_SENDER_ID="123456789"
 VITE_FIREBASE_APP_ID="1:123456789:web:abcdef"
 
-# Multi-Provider AI Inference Keys (SERVER-ONLY)
+# Web3Forms Contact & Feedback Delivery (Verified with navneeth.varadharaj11@gmail.com)
+VITE_WEB3FORMS_ACCESS_KEY="your-web3forms-access-key"
+WEB3FORMS_ACCESS_KEY="your-web3forms-access-key"
+
+# 4 Active Multi-Provider AI Inference Keys (SERVER-ONLY / Edge Serverless)
 # Never prefix AI keys with VITE_: Vite inlines VITE_* variables into the browser bundle.
 # Each variable accepts one key or a comma-separated list for failover.
-GROQ_API_KEYS="..."
-GEMINI_API_KEYS="..."
-NVIDIA_API_KEYS="..."
-TOGETHER_API_KEYS="..."
-AI_PROVIDER_ORDER="groq,gemini,nvidia,together"   # optional
+# Default models:
+#   - Gemini: gemini-2.5-flash
+#   - Groq: openai/gpt-oss-120b
+#   - NVIDIA: nvidia/nemotron-3.5-lightning-30b-a3b
+#   - Together: togethercomputer/llama-2-70b-chat
+GROQ_API_KEYS="gsk_..."
+GEMINI_API_KEYS="AIzaSy..."
+NVIDIA_API_KEYS="nvapi-..."
+TOGETHER_API_KEYS="key_..."
+AI_PROVIDER_ORDER="nvidia,groq,gemini,together"   # optional custom failover sequence
 FIREBASE_PROJECT_ID="kct-classroom-flow"           # used to verify Firebase ID tokens
 ```
 
