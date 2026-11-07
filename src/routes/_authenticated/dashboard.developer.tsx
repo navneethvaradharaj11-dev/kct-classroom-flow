@@ -193,6 +193,13 @@ type LoginLogRow = {
   status: string;
 };
 
+type UnifiedActivityLogRow = LoginLogRow & {
+  sourceType: "login" | "teaching_session";
+  sessionTitle?: string;
+  sessionCode?: string;
+  resolvedFacultyName?: string;
+};
+
 type AuditLogItem = {
   index: number;
   id: string;
@@ -371,6 +378,7 @@ function DeveloperDashboard() {
   const [verificationRegistryVersion, setVerificationRegistryVersion] = useState(0);
   const [securitySubTab, setSecuritySubTab] = useState<"overview" | "failed_attempts" | "logins" | "waf">("overview");
   const [loginSearchQuery, setLoginSearchQuery] = useState("");
+  const [activitySourceFilter, setActivitySourceFilter] = useState<"ALL" | "teaching" | "login">("ALL");
   const [healthSubTab, setHealthSubTab] = useState<"infrastructure" | "ai_services" | "tokens">("infrastructure");
   const [questionsSubTab, setQuestionsSubTab] = useState<"management" | "analytics">("management");
   const [demotingSessionId, setDemotingSessionId] = useState<string | null>(null);
@@ -1875,31 +1883,111 @@ function DeveloperDashboard() {
     () => filterByTimeframe(responses),
     [responses, timeframe, customDateRange],
   );
-  const filteredLoginLogsByTime = useMemo(
-    () => filterByTimeframe(loginLogs),
-    [loginLogs, timeframe, customDateRange],
+  // Synthesize Faculty Classroom Teaching Sessions & Authentication Logins
+  const unifiedActivityLogs = useMemo<UnifiedActivityLogRow[]>(() => {
+    // 1. Direct login records
+    const loginEntries: UnifiedActivityLogRow[] = loginLogs.map((l) => {
+      const matchedProfile = profiles.find(
+        (p) =>
+          p.id === l.user_id ||
+          (p.email && l.email && p.email.toLowerCase() === l.email.toLowerCase()),
+      );
+      const facultyInfo = getFacultyInfo(l.user_id);
+      const name = formatDisplayName(
+        matchedProfile?.full_name || (facultyInfo.name.startsWith("Unlinked Profile") ? null : facultyInfo.name),
+        l.email,
+        l.user_id,
+      );
+      return {
+        ...l,
+        sourceType: "login",
+        resolvedFacultyName: name,
+      };
+    });
+
+    // 2. Faculty classroom teaching session records (from all sessions across all creators)
+    const sessionEntries: UnifiedActivityLogRow[] = sessions.map((s) => {
+      const facultyInfo = getFacultyInfo(s.creator_id);
+      const isLive = s.status === "live";
+      const isDraft = s.status === "draft";
+      const email =
+        facultyInfo.email && facultyInfo.email !== "No email synced" ? facultyInfo.email : null;
+
+      return {
+        id: `sess-${s.id}`,
+        user_id: s.creator_id,
+        role: "faculty",
+        email,
+        login_time: s.created_at || new Date().toISOString(),
+        logout_time: isLive ? null : (s.expires_at || s.created_at || null),
+        session_duration: isLive
+          ? "Active Live Classroom"
+          : isDraft
+            ? "Draft Session"
+            : "Classroom Session",
+        browser: "Classroom Flow",
+        device: s.title ? `${s.title} (${s.code})` : `Session ${s.code}`,
+        operating_system: isLive
+          ? "Live Teaching"
+          : isDraft
+            ? "Session Draft"
+            : "Teaching Archive",
+        status: isLive ? "active" : isDraft ? "draft" : "ended",
+        sourceType: "teaching_session",
+        sessionTitle: s.title,
+        sessionCode: s.code,
+        resolvedFacultyName: facultyInfo.name,
+      };
+    });
+
+    // Merge and sort newest first
+    return [...loginEntries, ...sessionEntries].sort(
+      (a, b) => new Date(b.login_time).getTime() - new Date(a.login_time).getTime(),
+    );
+  }, [loginLogs, sessions, profiles, facultyNameOverrides]);
+
+  const filteredUnifiedLogsByTime = useMemo(
+    () => filterByTimeframe(unifiedActivityLogs),
+    [unifiedActivityLogs, timeframe, customDateRange],
   );
 
-  const countLogins1D = useMemo(() => {
+  const countActivity1D = useMemo(() => {
     const limit = 24 * 60 * 60 * 1000;
     const now = Date.now();
-    return loginLogs.filter((l) => l.login_time && now - new Date(l.login_time).getTime() <= limit).length;
-  }, [loginLogs]);
+    return unifiedActivityLogs.filter((l) => l.login_time && now - new Date(l.login_time).getTime() <= limit).length;
+  }, [unifiedActivityLogs]);
 
-  const countLogins7D = useMemo(() => {
+  const countActivity7D = useMemo(() => {
     const limit = 7 * 24 * 60 * 60 * 1000;
     const now = Date.now();
-    return loginLogs.filter((l) => l.login_time && now - new Date(l.login_time).getTime() <= limit).length;
-  }, [loginLogs]);
+    return unifiedActivityLogs.filter((l) => l.login_time && now - new Date(l.login_time).getTime() <= limit).length;
+  }, [unifiedActivityLogs]);
 
-  const countLogins30D = useMemo(() => {
+  const countActivity30D = useMemo(() => {
     const limit = 30 * 24 * 60 * 60 * 1000;
     const now = Date.now();
-    return loginLogs.filter((l) => l.login_time && now - new Date(l.login_time).getTime() <= limit).length;
-  }, [loginLogs]);
+    return unifiedActivityLogs.filter((l) => l.login_time && now - new Date(l.login_time).getTime() <= limit).length;
+  }, [unifiedActivityLogs]);
 
-  const searchedLoginLogs = useMemo(() => {
-    let result = filteredLoginLogsByTime;
+  const countTeachingInTimeframe = useMemo(
+    () => filteredUnifiedLogsByTime.filter((l) => l.sourceType === "teaching_session").length,
+    [filteredUnifiedLogsByTime],
+  );
+
+  const countLoginsInTimeframe = useMemo(
+    () => filteredUnifiedLogsByTime.filter((l) => l.sourceType === "login").length,
+    [filteredUnifiedLogsByTime],
+  );
+
+  const searchedUnifiedLogs = useMemo(() => {
+    let result = filteredUnifiedLogsByTime;
+
+    if (activitySourceFilter === "teaching") {
+      result = result.filter((l) => l.sourceType === "teaching_session");
+    } else if (activitySourceFilter === "login") {
+      result = result.filter((l) => l.sourceType === "login");
+    }
+
     const q = (loginSearchQuery || searchQuery).toLowerCase().trim();
     if (q) {
       result = result.filter((l) => {
@@ -1907,24 +1995,32 @@ function DeveloperDashboard() {
         const role = (l.role || "").toLowerCase();
         const browser = (l.browser || "").toLowerCase();
         const os = (l.operating_system || "").toLowerCase();
-        const matchedProfile = profiles.find(
-          (p) =>
-            p.id === l.user_id ||
-            (p.email && l.email && p.email.toLowerCase() === l.email.toLowerCase()),
-        );
-        const name = (matchedProfile?.full_name || "").toLowerCase();
+        const name = (l.resolvedFacultyName || "").toLowerCase();
+        const sessTitle = (l.sessionTitle || "").toLowerCase();
+        const sessCode = (l.sessionCode || "").toLowerCase();
+        const device = (l.device || "").toLowerCase();
         return (
           email.includes(q) ||
           name.includes(q) ||
           role.includes(q) ||
           browser.includes(q) ||
           os.includes(q) ||
+          sessTitle.includes(q) ||
+          sessCode.includes(q) ||
+          device.includes(q) ||
           l.user_id.toLowerCase().includes(q)
         );
       });
     }
     return result;
-  }, [filteredLoginLogsByTime, loginSearchQuery, searchQuery, profiles]);
+  }, [filteredUnifiedLogsByTime, activitySourceFilter, loginSearchQuery, searchQuery]);
+
+  // Backward compatible aliases
+  const filteredLoginLogsByTime = filteredUnifiedLogsByTime;
+  const countLogins1D = countActivity1D;
+  const countLogins7D = countActivity7D;
+  const countLogins30D = countActivity30D;
+  const searchedLoginLogs = searchedUnifiedLogs;
 
   // Fetch Uncapped Exact PostgreSQL Database Counts for selected timeframe
   useEffect(() => {
@@ -4891,9 +4987,9 @@ function DeveloperDashboard() {
                           : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
                       )}
                     >
-                      Login History
+                      Login & Teaching Activity
                       <span className="h-4 px-1.5 rounded-full text-[10px] bg-primary/20 text-primary font-bold grid place-items-center">
-                        {filteredLoginLogsByTime.length}
+                        {filteredUnifiedLogsByTime.length}
                       </span>
                     </button>
                     <button
@@ -5020,86 +5116,133 @@ function DeveloperDashboard() {
                   </div>
                 )}
 
-                {/* Subtab 3: Login History */}
+                {/* Subtab 3: Login & Teaching Activity */}
                 {securitySubTab === "logins" && (
                   <div className="space-y-4">
                     {/* Metrics Summary Strip */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div className="glass rounded-2xl p-4 border border-border/60 space-y-1">
                         <span className="text-[11px] font-bold uppercase text-muted-foreground">
-                          Logins in Window ({timeframeDisplay})
+                          Activity Events in Window ({timeframeDisplay})
                         </span>
                         <div className="text-2xl font-black text-foreground">
-                          {searchedLoginLogs.length}
+                          {searchedUnifiedLogs.length}
                         </div>
                         <p className="text-[11px] text-muted-foreground">
                           {timeframe === "ALL"
-                            ? `All ${loginLogs.length} historical login events`
-                            : `${searchedLoginLogs.length} of ${loginLogs.length} records in this timeframe`}
+                            ? `All ${unifiedActivityLogs.length} total teaching sessions & login events`
+                            : `${searchedUnifiedLogs.length} of ${unifiedActivityLogs.length} events in this timeframe`}
                         </p>
                       </div>
 
                       <div className="glass rounded-2xl p-4 border border-border/60 space-y-1">
                         <span className="text-[11px] font-bold uppercase text-muted-foreground">
-                          Currently Online Faculty
+                          Currently Online / Live
                         </span>
                         <div className="text-2xl font-black text-emerald-400 flex items-center gap-2">
                           <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                          {searchedLoginLogs.filter((l) => !l.logout_time).length} Active
+                          {searchedUnifiedLogs.filter((l) => l.status === "active" || (!l.logout_time && l.sourceType === "login")).length} Active
                         </div>
                         <p className="text-[11px] text-muted-foreground">
-                          Instructors with live unclosed sessions
+                          Instructors with live classrooms or active logins
                         </p>
                       </div>
 
                       <div className="glass rounded-2xl p-4 border border-border/60 space-y-1">
                         <span className="text-[11px] font-bold uppercase text-muted-foreground">
-                          Distinct User Identities
+                          Distinct Faculty Instructors
                         </span>
                         <div className="text-2xl font-black text-blue-400">
-                          {new Set(searchedLoginLogs.map((l) => l.email || l.user_id)).size}
+                          {new Set(searchedUnifiedLogs.map((l) => l.email || l.user_id)).size}
                         </div>
                         <p className="text-[11px] text-muted-foreground">
-                          Unique faculty accounts authenticated
+                          Unique faculty session creators & authenticated users
                         </p>
                       </div>
                     </div>
 
-                    {/* Filter and Search Bar: 1D, 7D, 30D, ALL Split Buttons + Search Input */}
-                    <div className="glass rounded-2xl p-4 border border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-bold text-muted-foreground mr-1 flex items-center gap-1.5">
-                          <Clock className="h-3.5 w-3.5" /> Timeframe:
-                        </span>
-                        {(
-                          [
-                            { key: "1D", label: "1D", count: countLogins1D },
-                            { key: "7D", label: "7D", count: countLogins7D },
-                            { key: "30D", label: "30D", count: countLogins30D },
-                            { key: "ALL", label: "ALL", count: loginLogs.length },
-                          ] as const
-                        ).map((tf) => (
+                    {/* Filter and Search Bar: 1D, 7D, 30D, ALL Split Buttons + Source Filter + Search Input */}
+                    <div className="glass rounded-2xl p-4 border border-border/60 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                      {/* Left: Timeframe Splits + Source Filter */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex items-center gap-1">
+                          <span className="text-xs font-bold text-muted-foreground mr-1 flex items-center gap-1.5">
+                            <Clock className="h-3.5 w-3.5" /> Window:
+                          </span>
+                          {(
+                            [
+                              { key: "1D", label: "1D", count: countActivity1D },
+                              { key: "7D", label: "7D", count: countActivity7D },
+                              { key: "30D", label: "30D", count: countActivity30D },
+                              { key: "ALL", label: "ALL", count: unifiedActivityLogs.length },
+                            ] as const
+                          ).map((tf) => (
+                            <button
+                              key={tf.key}
+                              type="button"
+                              onClick={() => setTimeframe(tf.key)}
+                              className={cn(
+                                "px-2.5 py-1 rounded-lg text-xs font-bold transition border flex items-center gap-1",
+                                timeframe === tf.key
+                                  ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                                  : "bg-card/50 text-muted-foreground border-border hover:text-foreground hover:bg-accent/40",
+                              )}
+                            >
+                              <span>{tf.label}</span>
+                              <span className="text-[10px] opacity-80 font-mono">({tf.count})</span>
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Source Filter Tabs: All, Teaching Sessions, Direct Logins */}
+                        <div className="flex items-center gap-1 bg-card/60 p-1 rounded-xl border border-border/60">
                           <button
-                            key={tf.key}
                             type="button"
-                            onClick={() => setTimeframe(tf.key)}
+                            onClick={() => setActivitySourceFilter("ALL")}
                             className={cn(
-                              "px-3 py-1 rounded-lg text-xs font-bold transition border flex items-center gap-1.5",
-                              timeframe === tf.key
-                                ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                                : "bg-card/50 text-muted-foreground border-border hover:text-foreground hover:bg-accent/40",
+                              "px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1.5",
+                              activitySourceFilter === "ALL"
+                                ? "bg-primary text-primary-foreground shadow-sm"
+                                : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
                             )}
                           >
-                            <span>{tf.label}</span>
-                            <span className="text-[10px] opacity-80 font-mono">({tf.count})</span>
+                            All Activity
+                            <span className="text-[10px] opacity-80 font-mono">({filteredUnifiedLogsByTime.length})</span>
                           </button>
-                        ))}
+                          <button
+                            type="button"
+                            onClick={() => setActivitySourceFilter("teaching")}
+                            className={cn(
+                              "px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1.5",
+                              activitySourceFilter === "teaching"
+                                ? "bg-cyan-500 text-white shadow-sm"
+                                : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
+                            )}
+                          >
+                            <Radio className="h-3 w-3" />
+                            Teaching Sessions
+                            <span className="text-[10px] opacity-80 font-mono">({countTeachingInTimeframe})</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActivitySourceFilter("login")}
+                            className={cn(
+                              "px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1.5",
+                              activitySourceFilter === "login"
+                                ? "bg-blue-500 text-white shadow-sm"
+                                : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
+                            )}
+                          >
+                            Direct Logins
+                            <span className="text-[10px] opacity-80 font-mono">({countLoginsInTimeframe})</span>
+                          </button>
+                        </div>
                       </div>
 
                       <div className="relative w-full sm:w-72">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                         <Input
-                          placeholder="Search faculty name, email, or role..."
+                          placeholder="Search faculty name, email, code..."
                           value={loginSearchQuery}
                           onChange={(e) => setLoginSearchQuery(e.target.value)}
                           className="h-8 pl-8 pr-7 text-xs bg-card/50"
@@ -5122,12 +5265,12 @@ function DeveloperDashboard() {
                       <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-card/40 border-b border-border/60">
                         <div className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
                           <Clock className="h-4 w-4 text-primary" />
-                          Faculty Login Logs & Active Sessions ({searchedLoginLogs.length})
+                          Faculty Teaching Activity & Login Sessions ({searchedUnifiedLogs.length})
                         </div>
                         <div className="text-xs text-muted-foreground font-medium">
                           Active Faculty Online:{" "}
                           <span className="font-bold text-emerald-400">
-                            {searchedLoginLogs.filter((l) => !l.logout_time).length}
+                            {searchedUnifiedLogs.filter((l) => l.status === "active" || (!l.logout_time && l.sourceType === "login")).length}
                           </span>
                         </div>
                       </div>
@@ -5137,24 +5280,24 @@ function DeveloperDashboard() {
                           <thead className="bg-card/80 border-b border-border/60 text-muted-foreground font-extrabold uppercase tracking-wider">
                             <tr>
                               <th className="px-4 py-3">Faculty / User</th>
-                              <th className="px-4 py-3">Role</th>
-                              <th className="px-4 py-3">Login Time</th>
-                              <th className="px-4 py-3">Logout Time</th>
+                              <th className="px-4 py-3">Activity Type</th>
+                              <th className="px-4 py-3">Login / Start Time</th>
+                              <th className="px-4 py-3">Logout / End Time</th>
                               <th className="px-4 py-3">Session Duration</th>
-                              <th className="px-4 py-3">Browser / Device</th>
+                              <th className="px-4 py-3">Classroom / Device</th>
                               <th className="px-4 py-3">Status</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border/40">
-                            {searchedLoginLogs.length === 0 ? (
+                            {searchedUnifiedLogs.length === 0 ? (
                               <tr>
                                 <td colSpan={7} className="text-center py-12 text-muted-foreground space-y-2">
                                   <Clock className="h-8 w-8 mx-auto text-muted-foreground/50 mb-2" />
                                   <div className="font-bold text-foreground">
-                                    No login records found for {timeframeDisplay}
+                                    No activity records found for {timeframeDisplay}
                                   </div>
                                   <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                                    Try expanding the timeframe or resetting your search filter.
+                                    Try expanding the timeframe, switching the source filter, or resetting your search.
                                   </p>
                                   {timeframe !== "ALL" && (
                                     <Button
@@ -5163,53 +5306,82 @@ function DeveloperDashboard() {
                                       onClick={() => setTimeframe("ALL")}
                                       className="mt-2 h-7 text-xs border-primary/30 text-primary hover:bg-primary/10"
                                     >
-                                      Show All Time ({loginLogs.length})
+                                      Show All Time ({unifiedActivityLogs.length})
                                     </Button>
                                   )}
                                 </td>
                               </tr>
                             ) : (
-                              searchedLoginLogs.map((log) => {
-                                const isOnline = !log.logout_time;
-                                const rawDuration = log.session_duration;
-                                const durationSec =
-                                  typeof rawDuration === "number"
-                                    ? rawDuration
-                                    : typeof rawDuration === "string"
-                                      ? parseInt(rawDuration, 10) || 0
-                                      : 0;
-                                const durationFormatted =
-                                  durationSec > 0
-                                    ? `${Math.floor(durationSec / 60)}m ${durationSec % 60}s`
-                                    : isOnline
-                                      ? "Active"
-                                      : "< 1m";
+                              searchedUnifiedLogs.map((log) => {
+                                const isOnline =
+                                  log.status === "active" || (!log.logout_time && log.sourceType === "login");
+                                const isTeaching = log.sourceType === "teaching_session";
 
-                                const matchedProfile = profiles.find(
-                                  (p) =>
-                                    p.id === log.user_id ||
-                                    (p.email && log.email && p.email.toLowerCase() === log.email.toLowerCase()),
-                                );
-                                const resolvedName = formatDisplayName(
-                                  matchedProfile?.full_name,
-                                  log.email,
-                                  log.user_id,
-                                );
+                                const rawDuration = log.session_duration;
+                                let durationFormatted = "Active";
+                                if (isTeaching) {
+                                  if (log.status === "active") {
+                                    durationFormatted = "Live Classroom";
+                                  } else if (log.status === "draft") {
+                                    durationFormatted = "Draft Mode";
+                                  } else {
+                                    durationFormatted = "Classroom Session";
+                                  }
+                                } else {
+                                  const durationSec =
+                                    typeof rawDuration === "number"
+                                      ? rawDuration
+                                      : typeof rawDuration === "string"
+                                        ? parseInt(rawDuration, 10) || 0
+                                        : 0;
+                                  durationFormatted =
+                                    durationSec > 0
+                                      ? `${Math.floor(durationSec / 60)}m ${durationSec % 60}s`
+                                      : isOnline
+                                        ? "Active"
+                                        : "< 1m";
+                                }
+
+                                const resolvedName = log.resolvedFacultyName || "Faculty Instructor";
+
+                                const matchedSession = isTeaching
+                                  ? sessions.find((s) => `sess-${s.id}` === log.id || s.id === log.id.replace("sess-", ""))
+                                  : null;
 
                                 return (
-                                  <tr key={log.id} className="hover:bg-accent/40 transition">
+                                  <tr
+                                    key={log.id}
+                                    onClick={() => {
+                                      if (matchedSession) {
+                                        setSelectedSessionForModal(matchedSession);
+                                      }
+                                    }}
+                                    className={cn(
+                                      "hover:bg-accent/40 transition",
+                                      matchedSession && "cursor-pointer group",
+                                    )}
+                                    title={matchedSession ? "Click to inspect faculty classroom session details" : undefined}
+                                  >
                                     <td className="px-4 py-3 font-semibold text-foreground">
                                       <div className="flex flex-col gap-0.5">
-                                        <span className="font-bold text-foreground text-xs flex items-center gap-1.5">
+                                        <span className="font-bold text-foreground text-xs flex items-center gap-1.5 flex-wrap">
                                           {resolvedName}
-                                          {log.role === "developer" && (
+                                          {isTeaching ? (
+                                            <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 flex items-center gap-1">
+                                              <Radio className="h-2.5 w-2.5" /> Teaching
+                                            </span>
+                                          ) : log.role === "developer" ? (
                                             <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-400 border border-amber-500/40">
                                               Dev Access
+                                            </span>
+                                          ) : (
+                                            <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-400 border border-blue-500/40">
+                                              Portal Login
                                             </span>
                                           )}
                                         </span>
                                         <span className="text-[11px] text-muted-foreground font-mono font-normal">
-                                          {log.email || `User ${log.user_id.slice(0, 8)}`}
+                                          {log.email || `User ${log.user_id.slice(0, 8)}...`}
                                         </span>
                                       </div>
                                     </td>
@@ -5217,14 +5389,16 @@ function DeveloperDashboard() {
                                       <span
                                         className={cn(
                                           "capitalize px-2 py-0.5 rounded text-[10px] font-bold border",
-                                          log.role === "developer"
-                                            ? "bg-amber-500/10 text-amber-400 border-amber-500/30"
-                                            : log.role === "waf_admin"
-                                              ? "bg-purple-500/10 text-purple-400 border-purple-500/30"
-                                              : "bg-primary/10 text-primary border-primary/20",
+                                          isTeaching
+                                            ? "bg-cyan-500/10 text-cyan-400 border-cyan-500/30"
+                                            : log.role === "developer"
+                                              ? "bg-amber-500/10 text-amber-400 border-amber-500/30"
+                                              : log.role === "waf_admin"
+                                                ? "bg-purple-500/10 text-purple-400 border-purple-500/30"
+                                                : "bg-primary/10 text-primary border-primary/20",
                                         )}
                                       >
-                                        {log.role}
+                                        {isTeaching ? "Classroom Host" : log.role}
                                       </span>
                                     </td>
                                     <td className="px-4 py-3 text-muted-foreground font-mono text-xs">
@@ -5239,14 +5413,30 @@ function DeveloperDashboard() {
                                             dateStyle: "medium",
                                             timeStyle: "medium",
                                           })
-                                        : "Active Session"}
+                                        : isOnline
+                                          ? isTeaching
+                                            ? "Active Live Classroom"
+                                            : "Active Session"
+                                          : "—"}
                                     </td>
                                     <td className="px-4 py-3 font-mono font-semibold text-foreground">
                                       {durationFormatted}
                                     </td>
                                     <td className="px-4 py-3 text-muted-foreground">
-                                      {log.browser || "Browser"} • {log.device || "Desktop"} (
-                                      {log.operating_system || "OS"})
+                                      {isTeaching ? (
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                          <span className="font-mono font-bold text-primary bg-primary/10 px-1.5 py-0.5 rounded border border-primary/20 text-[11px]">
+                                            {log.sessionCode || "CODE"}
+                                          </span>
+                                          <span className="font-semibold text-foreground max-w-[200px] truncate" title={log.sessionTitle || ""}>
+                                            {log.sessionTitle || "Classroom Session"}
+                                          </span>
+                                        </div>
+                                      ) : (
+                                        <span>
+                                          {log.browser || "Browser"} • {log.device || "Desktop"} ({log.operating_system || "OS"})
+                                        </span>
+                                      )}
                                     </td>
                                     <td className="px-4 py-3">
                                       <span
@@ -5254,13 +5444,23 @@ function DeveloperDashboard() {
                                           "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider border",
                                           isOnline
                                             ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
-                                            : "bg-muted text-muted-foreground border-border",
+                                            : log.status === "draft"
+                                              ? "bg-amber-500/20 text-amber-400 border-amber-500/40"
+                                              : "bg-muted text-muted-foreground border-border",
                                         )}
                                       >
                                         {isOnline && (
                                           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                                         )}
-                                        {isOnline ? "Online" : "Logged Out"}
+                                        {isOnline
+                                          ? isTeaching
+                                            ? "Live Now"
+                                            : "Online"
+                                          : log.status === "draft"
+                                            ? "Draft"
+                                            : isTeaching
+                                              ? "Completed"
+                                              : "Logged Out"}
                                       </span>
                                     </td>
                                   </tr>

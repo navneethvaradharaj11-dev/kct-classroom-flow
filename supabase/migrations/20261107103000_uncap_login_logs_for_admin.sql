@@ -67,3 +67,4 @@ $$;
 
 REVOKE ALL ON FUNCTION public.get_developer_login_logs(text, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_developer_login_logs(text, integer) TO authenticated;
+
