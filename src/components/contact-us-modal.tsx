@@ -26,8 +26,10 @@ interface ContactUsModalProps {
 
 export const DEVELOPER_EMAIL = "navneeth.25it@kct.ac.in";
 export const DEVELOPER_NAME = "Navneeth V";
-export const DESIGNER_EMAIL = "tharun.25it@kct.ac.in";
+export const DEVELOPER_ROLL = "25BIT057";
+export const DESIGNER_EMAIL = "tharun.25ei@kct.ac.in";
 export const DESIGNER_NAME = "Tharun N E";
+export const DESIGNER_ROLL = "25BEI057";
 
 export function ContactUsModal({ children }: ContactUsModalProps) {
   const [open, setOpen] = useState(false);
@@ -101,7 +103,7 @@ export function ContactUsModal({ children }: ContactUsModalProps) {
                     </span>
                   </div>
                   <p className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
-                    <Palette className="h-3 w-3 text-emerald-400" /> UI/UX Architecture &amp; Product Design
+                    <Palette className="h-3 w-3 text-emerald-400" /> Department of Electronics &amp; Instrumentation ({DESIGNER_ROLL})
                   </p>
                 </div>
               </div>

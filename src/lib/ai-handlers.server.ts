@@ -112,7 +112,7 @@ export interface AiHandlerDeps {
   logger: (message: string) => void;
 }
 
-const SUPERADMIN_EMAILS = new Set(["navneeth.25it@kct.ac.in"]);
+const SUPERADMIN_EMAILS = new Set(["navneeth.25it@kct.ac.in", "tharun.25ei@kct.ac.in"]);
 const DEV_PASSWORD_HASH = "986537071123a92dcadc6617b5679c4c67cf1f0a00adf3413904ff105b336de7";
 
 async function verifyDevPasskey(candidate: string | null | undefined): Promise<boolean> {

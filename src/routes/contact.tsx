@@ -16,8 +16,10 @@ import { toast } from "sonner";
 import {
   DEVELOPER_EMAIL,
   DEVELOPER_NAME,
+  DEVELOPER_ROLL,
   DESIGNER_EMAIL,
   DESIGNER_NAME,
+  DESIGNER_ROLL,
 } from "@/components/contact-us-modal";
 
 export const Route = createFileRoute("/contact")({
@@ -125,7 +127,7 @@ function ContactPage() {
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
-                      <Palette className="h-3.5 w-3.5 text-emerald-400" /> UI/UX Architecture &amp; Product Design
+                      <Palette className="h-3.5 w-3.5 text-emerald-400" /> Department of Electronics &amp; Instrumentation ({DESIGNER_ROLL})
                     </p>
                   </div>
                 </div>
