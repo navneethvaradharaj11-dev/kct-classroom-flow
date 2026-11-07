@@ -377,6 +377,9 @@ function DeveloperDashboard() {
   const [verificationFilter, setVerificationFilter] = useState<"all" | "pending" | "verified">("all");
   const [verificationSearchQuery, setVerificationSearchQuery] = useState("");
   const [verificationRegistryVersion, setVerificationRegistryVersion] = useState(0);
+  const [quickVerifyOpen, setQuickVerifyOpen] = useState(false);
+  const [quickVerifyTargetUid, setQuickVerifyTargetUid] = useState("");
+  const [quickVerifyManualEmail, setQuickVerifyManualEmail] = useState("");
   const [securitySubTab, setSecuritySubTab] = useState<"overview" | "failed_attempts" | "logins" | "waf">("overview");
   const [loginSearchQuery, setLoginSearchQuery] = useState("");
   const [activitySourceFilter, setActivitySourceFilter] = useState<"ALL" | "teaching" | "login">("ALL");
@@ -3477,6 +3480,130 @@ function DeveloperDashboard() {
                           >
                             View Inbox
                           </Button>
+                        </div>
+                      )}
+
+                      {/* Faculty Verification Status & Quick Actions */}
+                      {institutionalAccounts.filter((a) => !a.isVerified).length > 0 ? (
+                        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2.5">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <UserCheck className="h-4 w-4 text-amber-400 shrink-0" />
+                              <div className="min-w-0">
+                                <div className="text-xs font-black text-amber-400 truncate">
+                                  {institutionalAccounts.filter((a) => !a.isVerified).length} Faculty Account{institutionalAccounts.filter((a) => !a.isVerified).length > 1 ? "s" : ""} Pending Verification
+                                </div>
+                                <div className="text-[11px] text-muted-foreground truncate">
+                                  Institutional identities awaiting administrator approval
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {institutionalAccounts.filter((a) => !a.isVerified).length > 1 && (
+                                <Button
+                                  size="sm"
+                                  onClick={() => {
+                                    const unverified = institutionalAccounts.filter((a) => !a.isVerified);
+                                    unverified.forEach((acc) =>
+                                      handleVerifyAccountAction(acc.uid, acc.email, acc.name)
+                                    );
+                                  }}
+                                  className="text-[11px] h-7 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-1 shadow-sm"
+                                >
+                                  <CheckCircle2 className="h-3 w-3" />
+                                  Verify All ({institutionalAccounts.filter((a) => !a.isVerified).length})
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setActiveSection("faculty");
+                                  setFacultySubTab("verification");
+                                  setVerificationFilter("pending");
+                                }}
+                                className="text-[11px] h-7 px-2.5 border-amber-500/40 text-amber-400 hover:bg-amber-500/10 font-bold"
+                              >
+                                Review All
+                              </Button>
+                            </div>
+                          </div>
+
+                          {/* Quick single-click verification cards for pending faculty */}
+                          <div className="space-y-1.5 pt-1 border-t border-amber-500/20">
+                            {institutionalAccounts
+                              .filter((a) => !a.isVerified)
+                              .slice(0, 3)
+                              .map((acc) => (
+                                <div
+                                  key={acc.uid}
+                                  className="flex items-center justify-between gap-2 p-2 rounded-lg bg-card/60 border border-border/40 text-xs"
+                                >
+                                  <div className="min-w-0 flex items-center gap-2">
+                                    <div className="h-6 w-6 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-[10px] shrink-0">
+                                      {acc.name.slice(0, 2).toUpperCase()}
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className="font-bold text-foreground truncate">{acc.name}</div>
+                                      <div className="text-[10px] text-muted-foreground font-mono truncate">
+                                        {acc.email || `${acc.uid.slice(0, 12)}...`}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <Button
+                                    size="sm"
+                                    onClick={() => handleVerifyAccountAction(acc.uid, acc.email, acc.name)}
+                                    className="text-[10px] h-6 px-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-1 shrink-0 shadow-sm"
+                                  >
+                                    <CheckCircle2 className="h-2.5 w-2.5" />
+                                    Verify Account (Instant)
+                                  </Button>
+                                </div>
+                              ))}
+                            {institutionalAccounts.filter((a) => !a.isVerified).length > 3 && (
+                              <div className="text-[10px] text-center text-muted-foreground font-medium pt-0.5">
+                                + {institutionalAccounts.filter((a) => !a.isVerified).length - 3} more account(s) in verification suite
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="p-3 rounded-xl bg-card/40 border border-border/50 flex items-center justify-between gap-3 text-xs">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <UserCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-foreground truncate">
+                                Faculty Verification Active
+                              </div>
+                              <div className="text-[11px] text-muted-foreground truncate">
+                                {institutionalAccounts.length > 0
+                                  ? `All ${institutionalAccounts.length} institutional faculty account(s) verified`
+                                  : "Institutional faculty identity verification active"}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Button
+                              size="sm"
+                              onClick={() => setQuickVerifyOpen(true)}
+                              className="text-[11px] h-7 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-1 shadow-sm"
+                            >
+                              <CheckCircle2 className="h-3 w-3" />
+                              Verify Account (Instant)
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                setActiveSection("faculty");
+                                setFacultySubTab("verification");
+                                setVerificationFilter("all");
+                              }}
+                              className="text-[11px] h-7 px-2.5 text-muted-foreground hover:text-foreground font-bold"
+                            >
+                              Manage
+                            </Button>
+                          </div>
                         </div>
                       )}
 
@@ -7542,7 +7669,124 @@ function DeveloperDashboard() {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-          </div>
+
+        {/* Quick Instant Faculty Verification Modal */}
+        <Dialog open={quickVerifyOpen} onOpenChange={setQuickVerifyOpen}>
+          <DialogContent className="max-w-md glass rounded-2xl border border-border/80 shadow-2xl p-6 select-none">
+            <DialogHeader className="text-left">
+              <div className="flex items-center gap-2.5 mb-1">
+                <div className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 shrink-0">
+                  <UserCheck className="h-5 w-5" />
+                </div>
+                <div>
+                  <DialogTitle className="text-base font-bold text-foreground">
+                    Instant Faculty Verification
+                  </DialogTitle>
+                  <p className="text-xs text-muted-foreground">
+                    Grant administrative verification override to any institutional account.
+                  </p>
+                </div>
+              </div>
+            </DialogHeader>
+
+            <div className="space-y-4 py-2">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-foreground">
+                  Select Registered Faculty Account
+                </label>
+                <select
+                  value={quickVerifyTargetUid}
+                  onChange={(e) => {
+                    setQuickVerifyTargetUid(e.target.value);
+                    const found = institutionalAccounts.find((a) => a.uid === e.target.value);
+                    if (found) {
+                      setQuickVerifyManualEmail(found.email || "");
+                    }
+                  }}
+                  className="w-full h-9 rounded-lg bg-card/60 border border-border text-xs px-3 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <option value="">-- Choose from {institutionalAccounts.length} accounts --</option>
+                  {institutionalAccounts.map((acc) => (
+                    <option key={acc.uid} value={acc.uid}>
+                      {acc.name} ({acc.email || acc.uid.slice(0, 8)}) {acc.isVerified ? "✓ Verified" : "⏳ Pending"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="relative flex py-1 items-center">
+                <div className="flex-grow border-t border-border/60"></div>
+                <span className="flex-shrink mx-2 text-[10px] uppercase font-bold text-muted-foreground">
+                  or enter email / UID manually
+                </span>
+                <div className="flex-grow border-t border-border/60"></div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-foreground">
+                  Faculty Institutional Email / UID
+                </label>
+                <Input
+                  type="text"
+                  placeholder="e.g. faculty.name@kct.ac.in or Firebase UID"
+                  value={quickVerifyManualEmail}
+                  onChange={(e) => setQuickVerifyManualEmail(e.target.value)}
+                  className="h-9 text-xs bg-card/60"
+                />
+              </div>
+
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 flex gap-2.5 text-[11px] text-emerald-400 leading-relaxed">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400 mt-0.5" />
+                <div>
+                  Verification applies immediately across all browser tabs via the live BroadcastChannel and persists to the institutional registry.
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/50">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setQuickVerifyOpen(false);
+                  setQuickVerifyTargetUid("");
+                  setQuickVerifyManualEmail("");
+                }}
+                className="text-xs h-8 text-muted-foreground"
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  const targetUid = quickVerifyTargetUid.trim() || quickVerifyManualEmail.trim();
+                  const targetEmail = quickVerifyManualEmail.trim();
+                  const matchedAcc = institutionalAccounts.find(
+                    (a) => a.uid === targetUid || (targetEmail && a.email?.toLowerCase() === targetEmail.toLowerCase())
+                  );
+                  const effectiveUid = matchedAcc?.uid || targetUid;
+                  const effectiveEmail = matchedAcc?.email || (targetEmail.includes("@") ? targetEmail : "");
+                  const effectiveName = matchedAcc?.name || effectiveEmail || effectiveUid;
+
+                  if (!effectiveUid && !effectiveEmail) {
+                    toast.error("Please select a faculty account or provide an email/UID.");
+                    return;
+                  }
+
+                  handleVerifyAccountAction(effectiveUid, effectiveEmail, effectiveName);
+                  setQuickVerifyOpen(false);
+                  setQuickVerifyTargetUid("");
+                  setQuickVerifyManualEmail("");
+                }}
+                className="text-xs h-8 bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-1.5 shadow-sm"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Verify Account (Instant)
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+        </div>
 
           <footer className="mt-auto border-t border-border/60 bg-card/40 py-6 text-center text-xs text-muted-foreground">
             <div className="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
