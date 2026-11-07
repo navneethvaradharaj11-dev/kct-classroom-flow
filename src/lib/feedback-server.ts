@@ -3,9 +3,7 @@
  * TanStack Start server function for feedback submissions.
  *
  * This module is imported by browser code, which receives only the RPC stub.
- * All logic, database interaction, and Web3Forms delivery execute server-side in
- * `feedback-handler.server.ts`. The server-only provider credential `WEB3FORMS_ACCESS_KEY`
- * never reaches the client bundle.
+ * All logic and database interaction execute server-side in `feedback-handler.server.ts`.
  */
 
 import { createServerFn } from "@tanstack/react-start";

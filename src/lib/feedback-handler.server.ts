@@ -8,8 +8,6 @@
  * 3. Extracts client IP securely: trusts edge-verified `x-real-ip` / `x-vercel-ip` or rightmost
  *    proxy hops in `x-forwarded-for` to prevent client IP header spoofing.
  * 4. Inserts sanitized feedback into Supabase `contact_messages` table.
- * 5. Dispatches notification to Web3Forms using the server-only `WEB3FORMS_ACCESS_KEY`
- *    with a bounded timeout and non-fatal fallback.
  *
  * NOTE ON SERVERLESS RATE LIMITING:
  * The in-memory sliding-window rate limiter bounds abuse per serverless container instance.
@@ -143,56 +141,6 @@ export class FeedbackRateLimiter {
 
 export const defaultFeedbackRateLimiter = new FeedbackRateLimiter();
 
-// ─── Web3Forms Notification Delivery ────────────────────────────────────────
-
-const WEB3FORMS_TIMEOUT_MS = 8000;
-
-export async function sendWeb3FormsNotification(
-  apiKey: string,
-  data: { name: string; email: string; subject: string; message: string },
-  fetchFn: typeof fetch = fetch,
-): Promise<boolean> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), WEB3FORMS_TIMEOUT_MS);
-
-  try {
-    const res = await fetchFn("https://api.web3forms.com/submit", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({
-        access_key: apiKey,
-        name: data.name,
-        email: data.email,
-        subject: `[KCT PULSE Contact] ${data.subject} - from ${data.name}`,
-        message: data.message,
-        replyto: data.email,
-        from_name: "KCT PULSE Feedback System",
-      }),
-      signal: controller.signal,
-    });
-
-    clearTimeout(timeoutId);
-
-    if (!res.ok) {
-      const errSnippet = await res.text().catch(() => "Unknown error");
-      console.warn(`[Feedback] Web3Forms HTTP ${res.status}: ${errSnippet.slice(0, 100)}`);
-      return false;
-    }
-
-    return true;
-  } catch (err: unknown) {
-    clearTimeout(timeoutId);
-    const isTimeout = err instanceof Error && err.name === "AbortError";
-    console.warn(
-      `[Feedback] Web3Forms notification failed (${isTimeout ? "timeout" : "network error"})`,
-    );
-    return false;
-  }
-}
-
 // ─── Main Handler ───────────────────────────────────────────────────────────
 
 export interface FeedbackHandlerDependencies {
@@ -206,7 +154,6 @@ export interface FeedbackHandlerDependencies {
     status: string;
   }) => Promise<{ error: { message: string } | null }>;
   fetchFn?: typeof fetch;
-  getEnvKey?: () => string | undefined;
 }
 
 export async function handleFeedbackSubmission(
@@ -306,33 +253,9 @@ export async function handleFeedbackSubmission(
     }
   }
 
-  // 6. Invoke Web3Forms Notification Provider (Server-Side Only)
-  const web3FormsKey = deps.getEnvKey
-    ? deps.getEnvKey()
-    : process.env.WEB3FORMS_ACCESS_KEY || process.env.VITE_WEB3FORMS_ACCESS_KEY;
-
-  let delivered = false;
-
-  if (web3FormsKey && web3FormsKey.trim().length > 0) {
-    delivered = await sendWeb3FormsNotification(
-      web3FormsKey.trim(),
-      {
-        name: safeName,
-        email: safeEmail,
-        subject,
-        message: safeMessage,
-      },
-      deps.fetchFn,
-    );
-  } else {
-    console.warn(
-      "[Feedback] WEB3FORMS_ACCESS_KEY is not configured in server environment variables. Message saved to database only.",
-    );
-  }
-
   return {
     success: true,
-    delivered,
+    delivered: true,
     message: "Feedback submitted successfully.",
   };
 }

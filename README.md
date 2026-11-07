@@ -96,7 +96,7 @@ The project includes thorough technical and governance documentation located in 
 - **KCT SHIELD WAF Console (`/dashboard/developer-waf`):** Dedicated security monitoring console with authorized administrator authentication, Token Bucket rate limiting, packet inspection, firewall rule engine, and real-time threat telemetry (legacy `/developer-waf` automatically redirects to `/dashboard/developer-waf`).
 - **Layered Defense Telemetry:** Behavioral anomaly detection, rapid response velocity traps, and rate limiting metrics.
 - **Edge Security Headers:** Strict CSP, HSTS, X-Content-Type-Options, and frame ancestor restrictions.
-- **Feedback & Support Pipeline:** Direct Web3Forms integration delivering feedback and error reports directly to `navneeth.varadharaj11@gmail.com` with anti-abuse honeypots.
+- **Feedback & Support Pipeline:** Internal database-backed contact messages stored in Supabase with anti-abuse honeypots and rate limiting.
 
 ### 👨‍💻 7. Developer Telemetry & Faculty Monitoring (`/developer`)
 - **Gated Access:** Protected by authorized developer credential verification and `public.is_platform_admin()` database role verification.
@@ -318,10 +318,6 @@ VITE_FIREBASE_PROJECT_ID="kct-classroom-flow"
 VITE_FIREBASE_STORAGE_BUCKET="kct-classroom-flow.appspot.com"
 VITE_FIREBASE_MESSAGING_SENDER_ID="123456789"
 VITE_FIREBASE_APP_ID="1:123456789:web:abcdef"
-
-# Web3Forms Contact & Feedback Delivery (Verified with navneeth.varadharaj11@gmail.com)
-VITE_WEB3FORMS_ACCESS_KEY="your-web3forms-access-key"
-WEB3FORMS_ACCESS_KEY="your-web3forms-access-key"
 
 # 4 Active Multi-Provider AI Inference Keys (SERVER-ONLY / Edge Serverless)
 # Never prefix AI keys with VITE_: Vite inlines VITE_* variables into the browser bundle.

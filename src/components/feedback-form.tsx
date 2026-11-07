@@ -86,37 +86,7 @@ export function FeedbackForm({ onSuccess, onCancel }: FeedbackFormProps) {
     const safeMsg = result.normalisedMessage!;
 
     try {
-      const clientKey =
-        (import.meta.env.VITE_WEB3FORMS_ACCESS_KEY as string | undefined) ||
-        "82d71e4b-1a8d-4aa4-8170-db1899442e91";
-
-      // 1. Direct browser delivery to Web3Forms
-      if (typeof window !== "undefined" && clientKey) {
-        try {
-          const formData = new FormData();
-          formData.append("access_key", clientKey);
-          formData.append("name", safeNme);
-          formData.append("email", safeEmail);
-          formData.append(
-            "subject",
-            `[KCT PULSE - Feedback] ${subject || "General Feedback"} from ${safeNme}`,
-          );
-          formData.append("message", safeMsg);
-
-          const web3Res = await fetch("https://api.web3forms.com/submit", {
-            method: "POST",
-            body: formData,
-          });
-          const web3Data = await web3Res.json().catch(() => null);
-          if (web3Data?.success) {
-            console.log("[Feedback] Web3Forms dispatched successfully:", web3Data);
-          }
-        } catch (clientDeliveryErr) {
-          console.warn("[Feedback] Browser delivery non-fatal error:", clientDeliveryErr);
-        }
-      }
-
-      // 2. Persist message to database via serverless function
+      // Persist message to database via serverless function
       const { submitFeedbackServerFn } = await import("@/lib/feedback-server");
       const res = await submitFeedbackServerFn({
         data: {

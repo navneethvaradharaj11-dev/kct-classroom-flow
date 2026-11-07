@@ -7046,33 +7046,6 @@ function DeveloperDashboard() {
                 </div>
               </div>
 
-              {!import.meta.env.VITE_WEB3FORMS_ACCESS_KEY && (
-                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 flex gap-3 text-xs leading-relaxed text-amber-500/90">
-                  <Shield className="h-5 w-5 shrink-0 animate-pulse text-amber-500" />
-                  <div>
-                    <span className="font-extrabold block text-amber-500 uppercase tracking-wider text-[10px] mb-0.5">
-                      Automated Email Notifications Offline
-                    </span>
-                    To receive contact form submissions directly in your email inbox automatically,
-                    request a free access key at{" "}
-                    <a
-                      href="https://web3forms.com/#start"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline font-bold text-foreground hover:text-primary transition-colors"
-                    >
-                      web3forms.com
-                    </a>{" "}
-                    (takes 5 seconds, no signup required) and add it to your environment variables
-                    as{" "}
-                    <code className="font-mono bg-card px-1 py-0.5 rounded text-amber-400 border border-amber-500/20 font-black">
-                      VITE_WEB3FORMS_ACCESS_KEY="..."
-                    </code>
-                    .
-                  </div>
-                </div>
-              )}
-
               {contactMessages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground bg-card/10 rounded-2xl border border-dashed border-border/60 p-8 space-y-2">
                   <div className="grid h-12 w-12 place-items-center rounded-2xl bg-muted/40 border border-border/60 text-muted-foreground mb-2">

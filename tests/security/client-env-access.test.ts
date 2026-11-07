@@ -32,7 +32,6 @@ const ALLOWED_CLIENT_VITE_NAMES = new Set([
   "VITE_PUBLIC_APP_URL",
   "VITE_VERCEL_PROJECT_PRODUCTION_URL",
   "VITE_VERCEL_URL",
-  "VITE_WEB3FORMS_ACCESS_KEY",
 ]);
 
 /** Vite's built-in, non-secret env members. */

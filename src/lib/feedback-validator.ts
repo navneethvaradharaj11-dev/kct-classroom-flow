@@ -1,9 +1,9 @@
-﻿/**
+/**
  * feedback-validator.ts
  * Centralised, client-side feedback validation for KCT PULSE.
  *
  * Security note: This is a usability guard only.
- * Web3Forms / Supabase are the last line of defence.
+ * The server-side database validation is the last line of defence.
  * Never trust these checks as a security boundary.
  */
 

@@ -3,13 +3,12 @@
  *
  * Comprehensive tests for the server-side feedback pipeline:
  * 1. handleFeedbackSubmission validates name, email, subject, message, length limits.
- * 2. Invalid payloads reject with 400 and NEVER call Web3Forms or DB.
- * 3. Honeypot entrapment returns early with fake success and NEVER calls Web3Forms or DB.
+ * 2. Invalid payloads reject with 400 and NEVER call DB.
+ * 3. Honeypot entrapment returns early with fake success and NEVER calls DB.
  * 4. Rate-limiting strictly enforces max 5 submissions per 10-minute window per client IP.
  * 5. Spoofed X-Forwarded-For headers with client-appended prefixes do not bypass rate-limiting.
- * 6. Valid submissions invoke the notification provider exactly once and insert into DB.
- * 7. Provider failures (HTTP 500, non-200) and timeouts produce truthful, safe responses.
- * 8. Missing WEB3FORMS_ACCESS_KEY is handled safely (saved to DB only, provider not called).
+ * 6. Valid submissions insert sanitized record into DB.
+ * 7. Database errors produce an appropriate 500 error.
  */
 
 import { describe, expect, test, mock, beforeEach } from "bun:test";
@@ -17,7 +16,6 @@ import {
   handleFeedbackSubmission,
   FeedbackRateLimiter,
   resolveClientIp,
-  sendWeb3FormsNotification,
   FeedbackSubmissionError,
   type FeedbackHandlerDependencies,
   type FeedbackSubmissionInput,
@@ -25,7 +23,6 @@ import {
 
 describe("Server-Side Feedback Submission Handler (handleFeedbackSubmission)", () => {
   let rateLimiter: FeedbackRateLimiter;
-  let mockFetch: ReturnType<typeof mock>;
   let mockDbInsert: ReturnType<typeof mock>;
   let deps: FeedbackHandlerDependencies;
 
@@ -45,26 +42,20 @@ describe("Server-Side Feedback Submission Handler (handleFeedbackSubmission)", (
 
   beforeEach(() => {
     rateLimiter = new FeedbackRateLimiter(5, 10 * 60_000);
-    mockFetch = mock(() =>
-      Promise.resolve(new Response(JSON.stringify({ success: true }), { status: 200 })),
-    );
     mockDbInsert = mock(() => Promise.resolve({ error: null }));
     deps = {
       rateLimiter,
       dbInsert: mockDbInsert,
-      fetchFn: mockFetch as unknown as typeof fetch,
-      getEnvKey: () => "test-server-access-key-not-real",
     };
   });
 
   // 1. Valid Submission
-  test("valid submission inserts to DB and calls Web3Forms exactly once", async () => {
+  test("valid submission inserts to DB successfully", async () => {
     const result = await handleFeedbackSubmission(validPayload, defaultHeaders, deps);
 
     expect(result.success).toBe(true);
     expect(result.delivered).toBe(true);
     expect(mockDbInsert).toHaveBeenCalledTimes(1);
-    expect(mockFetch).toHaveBeenCalledTimes(1);
 
     // Verify DB payload
     const insertedRecord = mockDbInsert.mock.calls[0][0];
@@ -72,17 +63,10 @@ describe("Server-Side Feedback Submission Handler (handleFeedbackSubmission)", (
     expect(insertedRecord.email).toBe("anandhi.s@kct.ac.in");
     expect(insertedRecord.subject).toBe("Feature Request");
     expect(insertedRecord.status).toBe("unread");
-
-    // Verify Web3Forms request
-    const fetchArgs = mockFetch.mock.calls[0];
-    expect(fetchArgs[0]).toBe("https://api.web3forms.com/submit");
-    const sentBody = JSON.parse(fetchArgs[1].body);
-    expect(sentBody.access_key).toBe("test-server-access-key-not-real");
-    expect(sentBody.email).toBe("anandhi.s@kct.ac.in");
   });
 
   // 2. Invalid Name
-  test("single dot '.' name rejects with 400 and NEVER invokes Web3Forms or DB", async () => {
+  test("single dot '.' name rejects with 400 and NEVER invokes DB", async () => {
     const badInput: FeedbackSubmissionInput = { ...validPayload, name: "." };
 
     try {
@@ -96,11 +80,10 @@ describe("Server-Side Feedback Submission Handler (handleFeedbackSubmission)", (
     }
 
     expect(mockDbInsert).not.toHaveBeenCalled();
-    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   // 3. Malformed Email
-  test("malformed email address rejects with 400 and NEVER invokes Web3Forms or DB", async () => {
+  test("malformed email address rejects with 400 and NEVER invokes DB", async () => {
     const badInput: FeedbackSubmissionInput = { ...validPayload, email: "invalid-email" };
 
     try {
@@ -114,11 +97,10 @@ describe("Server-Side Feedback Submission Handler (handleFeedbackSubmission)", (
     }
 
     expect(mockDbInsert).not.toHaveBeenCalled();
-    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   // 4. Punctuation-Only Message
-  test("punctuation-only message rejects with 400 and NEVER invokes Web3Forms or DB", async () => {
+  test("punctuation-only message rejects with 400 and NEVER invokes DB", async () => {
     const badInput: FeedbackSubmissionInput = { ...validPayload, message: "............" };
 
     try {
@@ -132,11 +114,10 @@ describe("Server-Side Feedback Submission Handler (handleFeedbackSubmission)", (
     }
 
     expect(mockDbInsert).not.toHaveBeenCalled();
-    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   // 5. Oversized Payload (>2000 characters)
-  test("message exceeding 2000 characters rejects with 400 and NEVER invokes Web3Forms or DB", async () => {
+  test("message exceeding 2000 characters rejects with 400 and NEVER invokes DB", async () => {
     const badInput: FeedbackSubmissionInput = {
       ...validPayload,
       message: "A".repeat(2001),
@@ -153,11 +134,10 @@ describe("Server-Side Feedback Submission Handler (handleFeedbackSubmission)", (
     }
 
     expect(mockDbInsert).not.toHaveBeenCalled();
-    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   // 6. Honeypot Entrapment
-  test("honeypot submission returns early success and NEVER contacts DB or Web3Forms", async () => {
+  test("honeypot submission returns early success and NEVER contacts DB", async () => {
     const honeypotInput: FeedbackSubmissionInput = {
       ...validPayload,
       honeypot: "https://spammer-link.org",
@@ -168,17 +148,16 @@ describe("Server-Side Feedback Submission Handler (handleFeedbackSubmission)", (
     expect(result.success).toBe(true);
     expect(result.delivered).toBe(false);
     expect(mockDbInsert).not.toHaveBeenCalled();
-    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   // 7. Server-Side Rate Limiting (5 requests per 10 minutes)
-  test("6th submission within 10 minutes from same IP throws 429 and NEVER calls Web3Forms", async () => {
+  test("6th submission within 10 minutes from same IP throws 429", async () => {
     // 5 submissions should succeed
     for (let i = 0; i < 5; i++) {
       const res = await handleFeedbackSubmission(validPayload, defaultHeaders, deps);
       expect(res.success).toBe(true);
     }
-    expect(mockFetch).toHaveBeenCalledTimes(5);
+    expect(mockDbInsert).toHaveBeenCalledTimes(5);
 
     // 6th submission must be rejected with 429
     try {
@@ -191,8 +170,8 @@ describe("Server-Side Feedback Submission Handler (handleFeedbackSubmission)", (
       expect(fbErr.message).toContain("Too many");
     }
 
-    // Provider fetch count must still be 5 (6th attempt never called provider)
-    expect(mockFetch).toHaveBeenCalledTimes(5);
+    // DB insert count must still be 5
+    expect(mockDbInsert).toHaveBeenCalledTimes(5);
   });
 
   // 8. Spoofed IP Anti-Bypass
@@ -222,61 +201,21 @@ describe("Server-Side Feedback Submission Handler (handleFeedbackSubmission)", (
     }
   });
 
-  // 9. Provider Failure (HTTP 500) Gracefully Handled
-  test("provider HTTP 500 failure records non-fatal delivery failure but preserves DB record", async () => {
-    const failingFetch = mock(() =>
-      Promise.resolve(new Response("Service Unavailable", { status: 500 })),
-    );
-
-    const failingDeps: FeedbackHandlerDependencies = {
+  // 9. Database Error Gracefully Handled
+  test("database failure throws 500 error", async () => {
+    const failingDbDeps: FeedbackHandlerDependencies = {
       ...deps,
-      fetchFn: failingFetch as unknown as typeof fetch,
+      dbInsert: mock(() => Promise.resolve({ error: { message: "DB Connection Timeout" } })),
     };
 
-    const result = await handleFeedbackSubmission(validPayload, defaultHeaders, failingDeps);
-
-    // DB insertion still succeeded
-    expect(mockDbInsert).toHaveBeenCalledTimes(1);
-    // Provider was attempted
-    expect(failingFetch).toHaveBeenCalledTimes(1);
-    // Result indicates DB success but email delivery false
-    expect(result.success).toBe(true);
-    expect(result.delivered).toBe(false);
-  });
-
-  // 10. Provider Network Timeout Gracefully Handled
-  test("provider network timeout returns non-fatal delivery failure", async () => {
-    const timeoutFetch = mock(() => {
-      const err = new Error("The operation was aborted");
-      err.name = "AbortError";
-      return Promise.reject(err);
-    });
-
-    const timeoutDeps: FeedbackHandlerDependencies = {
-      ...deps,
-      fetchFn: timeoutFetch as unknown as typeof fetch,
-    };
-
-    const result = await handleFeedbackSubmission(validPayload, defaultHeaders, timeoutDeps);
-
-    expect(result.success).toBe(true);
-    expect(result.delivered).toBe(false);
-    expect(mockDbInsert).toHaveBeenCalledTimes(1);
-  });
-
-  // 11. Missing WEB3FORMS_ACCESS_KEY
-  test("missing WEB3FORMS_ACCESS_KEY saves to database without calling provider", async () => {
-    const noKeyDeps: FeedbackHandlerDependencies = {
-      ...deps,
-      getEnvKey: () => undefined,
-    };
-
-    const result = await handleFeedbackSubmission(validPayload, defaultHeaders, noKeyDeps);
-
-    expect(result.success).toBe(true);
-    expect(result.delivered).toBe(false);
-    expect(mockDbInsert).toHaveBeenCalledTimes(1);
-    expect(mockFetch).not.toHaveBeenCalled();
+    try {
+      await handleFeedbackSubmission(validPayload, defaultHeaders, failingDbDeps);
+      expect().fail("Should have thrown 500");
+    } catch (err: unknown) {
+      expect(err instanceof FeedbackSubmissionError).toBe(true);
+      expect((err as FeedbackSubmissionError).status).toBe(500);
+      expect((err as FeedbackSubmissionError).message).toContain("Failed to save message");
+    }
   });
 });
 
