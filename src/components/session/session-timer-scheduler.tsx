@@ -647,3 +647,4 @@ export function SessionTimerScheduler({
     </div>
   );
 }
+

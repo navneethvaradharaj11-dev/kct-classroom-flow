@@ -691,47 +691,18 @@ function JoinPage() {
   }
 
   if (session.status === "draft") {
-    const isScheduled = secondsLeft !== null && secondsLeft > 0;
     return (
       <Wrap secondsLeft={secondsLeft}>
         <div className="text-center space-y-4">
-          {isScheduled ? (
-            <div className="rounded-2xl border border-cyan-500/30 bg-cyan-500/5 p-6 space-y-4 shadow-sm animate-in fade-in-50">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/20 px-3 py-1 text-xs font-bold text-cyan-300 border border-cyan-500/30">
-                <Calendar className="h-3.5 w-3.5" />
-                <span>TEST SCHEDULED</span>
-              </div>
-              <h1 className="text-2xl font-bold text-foreground">{session.title}</h1>
-              <div className="space-y-1">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Test Starts In
-                </div>
-                <div className="text-4xl sm:text-5xl font-mono font-extrabold text-cyan-400">
-                  {formatSeconds(secondsLeft)}
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                Please stay on this page. The test will automatically unlock when the countdown reaches zero.
-              </p>
-              <div className="flex justify-center pt-2">
-                <div className="h-2 w-32 overflow-hidden rounded-full bg-accent">
-                  <div className="h-full w-1/2 gradient-bg animate-pulse" />
-                </div>
-              </div>
+          <h1 className="text-2xl font-bold">{session.title}</h1>
+          <p className="text-sm text-muted-foreground">
+            This session is not active yet. Waiting for the faculty to start it...
+          </p>
+          <div className="flex justify-center pt-2">
+            <div className="h-2 w-24 overflow-hidden rounded-full bg-accent">
+              <div className="h-full w-1/2 gradient-bg animate-pulse" />
             </div>
-          ) : (
-            <>
-              <h1 className="text-2xl font-bold">{session.title}</h1>
-              <p className="text-sm text-muted-foreground">
-                This session is not active yet. Waiting for the faculty to start it...
-              </p>
-              <div className="flex justify-center pt-2">
-                <div className="h-2 w-24 overflow-hidden rounded-full bg-accent">
-                  <div className="h-full w-1/2 gradient-bg animate-pulse" />
-                </div>
-              </div>
-            </>
-          )}
+          </div>
         </div>
       </Wrap>
     );

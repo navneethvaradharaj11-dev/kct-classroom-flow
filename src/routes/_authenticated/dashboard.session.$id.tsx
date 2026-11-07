@@ -89,8 +89,6 @@ import type { QType, Question, Session, Participant, Response } from "@/types/se
 import { QuestionsPanel } from "@/components/session/questions-panel";
 import { LivePanel } from "@/components/session/live-panel";
 import { ExamIntegrityProctoring } from "@/components/session/exam-integrity-proctoring";
-import { FetchInternetPanel } from "@/components/session/fetch-internet-panel";
-import { SessionTimerScheduler } from "@/components/session/session-timer-scheduler";
 
 export const Route = createFileRoute("/_authenticated/dashboard/session/$id")({
   component: SessionControl,
@@ -117,7 +115,7 @@ function SessionControl() {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [responses, setResponses] = useState<Response[]>([]);
   const [allSessionResponses, setAllSessionResponses] = useState<Response[]>([]);
-  const [activeTab, setActiveTab] = useState<"quiz" | "integrity" | "timer" | "fetch_internet">("quiz");
+  const [activeTab, setActiveTab] = useState<"quiz" | "integrity">("quiz");
   const [selectedStudent, setSelectedStudent] = useState<Participant | null>(null);
   const [studentEvents, setStudentEvents] = useState<any[]>([]);
   const [studentHeartbeats, setStudentHeartbeats] = useState<any[]>([]);
@@ -857,18 +855,6 @@ function SessionControl() {
             </>
           )}
 
-          {/* ── Active Session Timer Badge in Header ── */}
-          {session?.expires_at && !autoPlay && (
-            <button
-              onClick={() => setActiveTab("timer")}
-              className="flex h-10 items-center gap-2 rounded-xl bg-cyan-500/15 border border-cyan-500/40 px-3.5 py-1.5 text-xs text-cyan-400 font-mono font-bold shadow-sm transition hover:bg-cyan-500/25 active:scale-[0.98]"
-              title="Click to view & manage session countdown timer"
-            >
-              <Timer className="h-4 w-4 animate-pulse text-cyan-400" />
-              <span>{session.status === "draft" ? "Starts: Scheduled" : "Timer Active"}</span>
-            </button>
-          )}
-
           {/* ── Auto Play Active Indicator ── */}
           {autoPlay && (
             <div className="flex h-10 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm text-primary-foreground shadow-md transition-all active:scale-[0.98]">
@@ -1238,70 +1224,34 @@ function SessionControl() {
         </div>
 
         <div className="lg:col-span-2 space-y-6 min-w-0 max-w-full">
-          {/* ── Extended Session Navigation & Feature Pill Bar ── */}
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-muted/80 backdrop-blur p-1 w-fit border border-border/50 shadow-inner">
-            <button
-              onClick={() => setActiveTab("quiz")}
-              className={cn(
-                "rounded-lg px-3.5 py-2 text-xs font-bold transition flex items-center gap-1.5",
-                activeTab === "quiz"
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <Presentation className="h-3.5 w-3.5" />
-              <span>Quiz Controller</span>
-            </button>
-
-            {session.is_exam && (
+          {session.is_exam && (
+            <div className="flex rounded-xl bg-muted p-1 w-fit border border-border/50">
+              <button
+                onClick={() => setActiveTab("quiz")}
+                className={cn(
+                  "rounded-lg px-4 py-2 text-xs font-bold transition flex items-center gap-1.5",
+                  activeTab === "quiz"
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Presentation className="h-3.5 w-3.5" /> Quiz Controller
+              </button>
               <button
                 onClick={() => setActiveTab("integrity")}
                 className={cn(
-                  "rounded-lg px-3.5 py-2 text-xs font-bold transition flex items-center gap-1.5",
+                  "rounded-lg px-4 py-2 text-xs font-bold transition flex items-center gap-1.5",
                   activeTab === "integrity"
                     ? "bg-background text-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                <Zap className="h-3.5 w-3.5 text-amber-400" />
-                <span>Exam Proctoring Live</span>
+                <Zap className="h-3.5 w-3.5" /> Exam Proctoring Live
               </button>
-            )}
+            </div>
+          )}
 
-            <button
-              onClick={() => setActiveTab("timer")}
-              className={cn(
-                "rounded-lg px-3.5 py-2 text-xs font-bold transition flex items-center gap-1.5",
-                activeTab === "timer"
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <Timer className="h-3.5 w-3.5 text-cyan-400" />
-              <span>Session Timer & Schedule</span>
-              {session.expires_at && (
-                <span className="flex h-2 w-2 rounded-full bg-cyan-400 animate-pulse" />
-              )}
-            </button>
-
-            <button
-              onClick={() => setActiveTab("fetch_internet")}
-              className={cn(
-                "rounded-lg px-3.5 py-2 text-xs font-bold transition flex items-center gap-1.5",
-                activeTab === "fetch_internet"
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <Globe className="h-3.5 w-3.5 text-cyan-400" />
-              <span>Fetch from the Internet</span>
-              <span className="rounded-full bg-cyan-500/20 px-1.5 py-0.2 text-[9px] font-extrabold text-cyan-300 border border-cyan-500/30">
-                AI
-              </span>
-            </button>
-          </div>
-
-          {activeTab === "quiz" ? (
+          {activeTab === "quiz" || !session.is_exam ? (
             <>
               <QuestionsPanel
                 session={session}
@@ -1313,49 +1263,16 @@ function SessionControl() {
                 onActivate={goToQuestion}
                 onReload={loadAll}
                 updateSession={updateSession}
-                onOpenFetchInternet={() => setActiveTab("fetch_internet")}
-                onOpenTimer={() => setActiveTab("timer")}
               />
               <LivePanel current={currentQ} responses={responses} participants={participants} />
             </>
-          ) : activeTab === "integrity" && session.is_exam ? (
+          ) : (
             <ExamIntegrityProctoring
               session={session}
               participants={participants}
               recentHeartbeats={recentHeartbeats}
               onSelectStudent={viewStudentAudit}
             />
-          ) : activeTab === "timer" ? (
-            <SessionTimerScheduler
-              session={session}
-              sessionId={id}
-              updateSession={updateSession}
-              onNavigateToQuiz={() => setActiveTab("quiz")}
-            />
-          ) : activeTab === "fetch_internet" ? (
-            <FetchInternetPanel
-              sessionId={id}
-              questionsCount={questions.length}
-              onReload={loadAll}
-              onNavigateToQuiz={() => setActiveTab("quiz")}
-            />
-          ) : (
-            <>
-              <QuestionsPanel
-                session={session}
-                sessionId={id}
-                questions={questions}
-                currentId={session.current_question_id}
-                isAllMode={isAllMode}
-                activeQuestionIds={session.active_question_ids || []}
-                onActivate={goToQuestion}
-                onReload={loadAll}
-                updateSession={updateSession}
-                onOpenFetchInternet={() => setActiveTab("fetch_internet")}
-                onOpenTimer={() => setActiveTab("timer")}
-              />
-              <LivePanel current={currentQ} responses={responses} participants={participants} />
-            </>
           )}
         </div>
       </div>
