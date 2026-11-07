@@ -258,7 +258,7 @@ export async function syncMLDatasetToDatabase(): Promise<MLSyncResult> {
 
   if (records.length === 0) {
     // Check primary ml_training_records table health
-    const { error: primaryCheckErr } = await supabase
+    const { error: primaryCheckErr } = await (supabase as any)
       .from("ml_training_records")
       .select("student_id_hash")
       .limit(1);
@@ -304,9 +304,11 @@ export async function syncMLDatasetToDatabase(): Promise<MLSyncResult> {
 
   for (let i = 0; i < payload.length; i += CHUNK_SIZE) {
     const chunk = payload.slice(i, i + CHUNK_SIZE);
-    const { error: primaryError } = await supabase.from("ml_training_records").upsert(chunk, {
-      onConflict: "student_id_hash,session_id",
-    });
+    const { error: primaryError } = await (supabase as any)
+      .from("ml_training_records")
+      .upsert(chunk, {
+        onConflict: "student_id_hash,session_id",
+      });
 
     if (primaryError) {
       console.error("Primary ML database sync error:", primaryError);
@@ -324,9 +326,11 @@ export async function syncMLDatasetToDatabase(): Promise<MLSyncResult> {
   try {
     for (let i = 0; i < payload.length; i += CHUNK_SIZE) {
       const chunk = payload.slice(i, i + CHUNK_SIZE);
-      const { error: secErr } = await mlSupabase.from("ml_training_records").upsert(chunk, {
-        onConflict: "student_id_hash,session_id",
-      });
+      const { error: secErr } = await (mlSupabase as any)
+        .from("ml_training_records")
+        .upsert(chunk, {
+          onConflict: "student_id_hash,session_id",
+        });
       if (secErr) break;
     }
   } catch (secErr) {
