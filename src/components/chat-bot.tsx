@@ -10,6 +10,7 @@ import {
   Check,
   Trash2,
   BookOpen,
+  Volume2,
 } from "lucide-react";
 import { queryKnowledgeBase } from "@/lib/chatbot/knowledge-engine";
 import { Button } from "@/components/ui/button";
@@ -396,24 +397,33 @@ export function ChatBot() {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Active Voice Listening Waveform Banner for PULSE AI */}
+          {/* Active Voice Listening & Live Transcript Panel for PULSE AI */}
           {isVoiceListening && (
-            <div className="px-3.5 py-2 bg-gradient-to-r from-card/95 via-cyan-950/40 to-card/95 border-t border-cyan-500/30 backdrop-blur-md flex items-center justify-between gap-3 animate-in fade-in slide-in-from-bottom-2 duration-200">
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-500" />
-                </span>
-                <span className="text-xs font-semibold text-cyan-300 tracking-wide">
-                  Listening...
-                </span>
+            <div className="px-3.5 py-2.5 bg-gradient-to-r from-card/98 via-cyan-950/40 to-card/98 border-t border-cyan-500/30 backdrop-blur-md space-y-2 animate-in fade-in slide-in-from-bottom-2 duration-200 shrink-0">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-500" />
+                  </span>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                    <Volume2 className="h-3.5 w-3.5 text-cyan-400" /> Live Transcript Preview
+                  </span>
+                </div>
+                <div className="flex-1 flex justify-end max-w-[150px]">
+                  <VoiceWaveform active={isVoiceListening} compact={true} />
+                </div>
               </div>
-              <div className="flex-1 flex justify-center max-w-[210px]">
-                <VoiceWaveform active={isVoiceListening} compact={false} />
+
+              <div className="text-xs font-medium text-foreground bg-background/80 p-2 rounded-xl border border-cyan-500/25 min-h-[32px] max-h-20 overflow-y-auto italic">
+                {input.trim() ? (
+                  <span>"{input}"</span>
+                ) : (
+                  <span className="text-muted-foreground not-italic flex items-center gap-1.5">
+                    <Sparkles className="h-3 w-3 text-cyan-400 animate-spin" /> Listening... Speak now
+                  </span>
+                )}
               </div>
-              <span className="text-[11px] text-muted-foreground/80 shrink-0 font-medium">
-                Speak now
-              </span>
             </div>
           )}
 
