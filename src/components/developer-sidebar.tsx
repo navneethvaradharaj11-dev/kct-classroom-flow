@@ -37,10 +37,8 @@ export type AdminSection =
   | "faculty"
   | "questions"
   | "submissions"
-  | "activity"
   | "security"
   | "health"
-  | "feedback"
   | "contact_messages"
   | "settings";
 
@@ -74,6 +72,7 @@ export interface DeveloperSidebarProps {
     sessions?: number;
     liveSessions?: number;
     faculty?: number;
+    pendingVerifications?: number;
     questions?: number;
     submissions?: number;
     failedAttempts?: number;
@@ -107,7 +106,15 @@ const navGroups: { group: string; items: NavGroupItem[] }[] = [
         icon: Layers,
         badge: (c) => (c?.liveSessions && c.liveSessions > 0 ? { text: `${c.liveSessions} Live`, variant: "emerald" } : null),
       },
-      { id: "faculty", label: "Faculty", icon: UserCheck },
+      {
+        id: "faculty",
+        label: "Faculty",
+        icon: UserCheck,
+        badge: (c) =>
+          c?.pendingVerifications && c.pendingVerifications > 0
+            ? { text: `${c.pendingVerifications} Pending`, variant: "amber" }
+            : null,
+      },
       { id: "questions", label: "Questions", icon: HelpCircle },
       { id: "submissions", label: "Submissions", icon: MessageSquare },
     ],
@@ -115,7 +122,6 @@ const navGroups: { group: string; items: NavGroupItem[] }[] = [
   {
     group: "MONITORING",
     items: [
-      { id: "activity", label: "Activity", icon: Activity },
       {
         id: "security",
         label: "Security",
@@ -128,7 +134,6 @@ const navGroups: { group: string; items: NavGroupItem[] }[] = [
   {
     group: "COMMUNICATION",
     items: [
-      { id: "feedback", label: "Feedback", icon: MessageSquare },
       {
         id: "contact_messages",
         label: "Contact Messages",
