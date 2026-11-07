@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, useRef } from "react";
-import { CheckCircle2, Eye, Loader2, Upload, Timer, Lock, Play } from "lucide-react";
+import { CheckCircle2, Eye, Loader2, Upload, Timer, Lock, Play, Calendar } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,6 +55,17 @@ const isMultipleCorrect = (q: Question | null | undefined): boolean => {
     titleLower.includes("choose multiple")
   );
 };
+
+function formatSeconds(totalSeconds: number): string {
+  if (totalSeconds <= 0) return "00:00";
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (hours > 0) {
+    return `${hours}:${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
+  }
+  return `${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`;
+}
 
 export const Route = createFileRoute("/join/$code")({
   head: () => ({
@@ -680,18 +691,47 @@ function JoinPage() {
   }
 
   if (session.status === "draft") {
+    const isScheduled = secondsLeft !== null && secondsLeft > 0;
     return (
       <Wrap secondsLeft={secondsLeft}>
         <div className="text-center space-y-4">
-          <h1 className="text-2xl font-bold">{session.title}</h1>
-          <p className="text-sm text-muted-foreground">
-            This session is not active yet. Waiting for the faculty to start it...
-          </p>
-          <div className="flex justify-center pt-2">
-            <div className="h-2 w-24 overflow-hidden rounded-full bg-accent">
-              <div className="h-full w-1/2 gradient-bg animate-pulse" />
+          {isScheduled ? (
+            <div className="rounded-2xl border border-cyan-500/30 bg-cyan-500/5 p-6 space-y-4 shadow-sm animate-in fade-in-50">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-cyan-500/20 px-3 py-1 text-xs font-bold text-cyan-300 border border-cyan-500/30">
+                <Calendar className="h-3.5 w-3.5" />
+                <span>TEST SCHEDULED</span>
+              </div>
+              <h1 className="text-2xl font-bold text-foreground">{session.title}</h1>
+              <div className="space-y-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Test Starts In
+                </div>
+                <div className="text-4xl sm:text-5xl font-mono font-extrabold text-cyan-400">
+                  {formatSeconds(secondsLeft)}
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                Please stay on this page. The test will automatically unlock when the countdown reaches zero.
+              </p>
+              <div className="flex justify-center pt-2">
+                <div className="h-2 w-32 overflow-hidden rounded-full bg-accent">
+                  <div className="h-full w-1/2 gradient-bg animate-pulse" />
+                </div>
+              </div>
             </div>
-          </div>
+          ) : (
+            <>
+              <h1 className="text-2xl font-bold">{session.title}</h1>
+              <p className="text-sm text-muted-foreground">
+                This session is not active yet. Waiting for the faculty to start it...
+              </p>
+              <div className="flex justify-center pt-2">
+                <div className="h-2 w-24 overflow-hidden rounded-full bg-accent">
+                  <div className="h-full w-1/2 gradient-bg animate-pulse" />
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </Wrap>
     );
@@ -1336,9 +1376,18 @@ function Wrap({
 
           {/* Real-time Countdown Banner for Students */}
           {secondsLeft !== null && secondsLeft !== undefined && secondsLeft > 0 && (
-            <div className="flex items-center gap-1.5 rounded-full bg-primary/10 border border-primary/30 px-3 py-1.5 text-xs text-primary font-bold animate-pulse">
+            <div
+              className={cn(
+                "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-mono font-bold transition-all shadow-sm",
+                secondsLeft <= 60
+                  ? "bg-rose-500/15 border border-rose-500/40 text-rose-400 animate-pulse"
+                  : secondsLeft <= 300
+                    ? "bg-amber-500/15 border border-amber-500/40 text-amber-400"
+                    : "bg-primary/10 border border-primary/30 text-primary",
+              )}
+            >
               <Timer className="h-3.5 w-3.5" />
-              <span>Time Left: {secondsLeft}s</span>
+              <span>Time Left: {formatSeconds(secondsLeft)}</span>
             </div>
           )}
           <ThemeToggle variant="ghost" size="sm" />

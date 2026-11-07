@@ -14,6 +14,8 @@ import {
   Download,
   AlertCircle,
   RotateCcw,
+  Globe,
+  Timer,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -64,6 +66,8 @@ export function QuestionsPanel({
   onActivate,
   onReload,
   updateSession,
+  onOpenFetchInternet,
+  onOpenTimer,
 }: {
   session: Session;
   sessionId: string;
@@ -74,6 +78,8 @@ export function QuestionsPanel({
   onActivate: (id: string) => void;
   onReload: () => void;
   updateSession: (patch: Partial<Session>) => Promise<void>;
+  onOpenFetchInternet?: () => void;
+  onOpenTimer?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<QType>("poll");
@@ -811,6 +817,17 @@ export function QuestionsPanel({
               </label>
             </Button>
           </div>
+          {onOpenFetchInternet && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={onOpenFetchInternet}
+              className="border-cyan-500/30 text-cyan-400 hover:bg-cyan-500/10 gap-1.5 hidden sm:flex"
+            >
+              <Globe className="h-3.5 w-3.5 text-cyan-400" />
+              <span>Fetch from Web</span>
+            </Button>
+          )}
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
               <Button size="sm" className="gradient-bg">
@@ -822,6 +839,31 @@ export function QuestionsPanel({
                 <DialogTitle>New Question</DialogTitle>
               </DialogHeader>
               <div className="space-y-4 py-2">
+                {/* Fetch from the Internet Card */}
+                {onOpenFetchInternet && (
+                  <div className="rounded-2xl border border-cyan-500/30 bg-cyan-500/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 shadow-sm">
+                    <div className="space-y-0.5">
+                      <h3 className="text-sm font-bold flex items-center gap-1.5 text-cyan-400">
+                        <Globe className="h-4 w-4 text-cyan-400 animate-pulse" /> Fetch from the Internet
+                      </h3>
+                      <p className="text-xs text-muted-foreground">
+                        Search any topic or paste a URL to generate questions directly from web knowledge.
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        setOpen(false);
+                        onOpenFetchInternet();
+                      }}
+                      className="bg-cyan-600 hover:bg-cyan-500 text-white font-bold gap-1.5 text-xs shrink-0"
+                    >
+                      <Globe className="h-3.5 w-3.5" /> Launch Web Studio
+                    </Button>
+                  </div>
+                )}
+
                 {/* AI Question Generator Card inside Add Question Dialog */}
                 <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 shadow-sm">
                   <div className="space-y-0.5">
