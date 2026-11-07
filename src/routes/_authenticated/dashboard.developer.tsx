@@ -442,21 +442,33 @@ function DeveloperDashboard() {
   useEffect(() => {
     if (!isAuthenticated) return;
     let cancelled = false;
-    getAiKeyInventory()
-      .then((counts) => {
-        if (cancelled) return;
-        setAiKeyCounts(counts);
-        setAiKeyInventoryError(null);
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        setAiKeyCounts({ groq: 0, gemini: 0, nvidia: 0, together: 0 });
-        setAiKeyInventoryError(
-          err instanceof Error ? err.message : "AI key diagnostics are unavailable.",
-        );
-      });
+    const fetchInventory = () => {
+      getAiKeyInventory()
+        .then((counts) => {
+          if (cancelled) return;
+          setAiKeyCounts(counts);
+          setAiKeyInventoryError(null);
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return;
+          setAiKeyCounts({ groq: 0, gemini: 0, nvidia: 0, together: 0 });
+          setAiKeyInventoryError(
+            err instanceof Error ? err.message : "AI key diagnostics are unavailable.",
+          );
+        });
+    };
+
+    fetchInventory();
+
+    const unsub = auth.onAuthStateChanged((user) => {
+      if (user && !cancelled) {
+        fetchInventory();
+      }
+    });
+
     return () => {
       cancelled = true;
+      unsub();
     };
   }, [isAuthenticated]);
 
@@ -2698,9 +2710,19 @@ function DeveloperDashboard() {
                   </span>
 
                   {recentFailedAttempts.length > 0 ? (
-                    <span className="rounded-full bg-rose-500/10 border border-rose-500/30 px-2.5 py-0.5 text-[10px] font-black text-rose-500 uppercase tracking-widest flex items-center gap-1.5 animate-pulse">
-                      <Shield className="h-3 w-3 text-rose-500" /> {recentFailedAttempts.length} Recent Failed Attempt{recentFailedAttempts.length > 1 ? "s" : ""} (24h)
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded-full bg-rose-500/10 border border-rose-500/30 px-2.5 py-0.5 text-[10px] font-black text-rose-500 uppercase tracking-widest flex items-center gap-1.5 animate-pulse">
+                        <Shield className="h-3 w-3 text-rose-500" /> {recentFailedAttempts.length} Recent Failed Attempt{recentFailedAttempts.length > 1 ? "s" : ""} (24h)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleClearFailedAttempts}
+                        title="Clear recent failed attempt logs"
+                        className="rounded-full bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 px-2 py-0.5 text-[10px] font-bold text-rose-400 hover:text-rose-200 transition-colors cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </div>
                   ) : failedAttempts.length > 0 ? (
                     <span className="rounded-full bg-muted/30 border border-border/50 px-2.5 py-0.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
                       <Shield className="h-3 w-3 text-emerald-400" /> {failedAttempts.length} Historical Log{failedAttempts.length > 1 ? "s" : ""} (0 in 24h)
@@ -5548,7 +5570,10 @@ function DeveloperDashboard() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setHealthSubTab("ai_services")}
+                      onClick={() => {
+                        setHealthSubTab("ai_services");
+                        refreshAiKeyInventory();
+                      }}
                       className={cn(
                         "px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5",
                         healthSubTab === "ai_services"
@@ -5560,7 +5585,10 @@ function DeveloperDashboard() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setHealthSubTab("tokens")}
+                      onClick={() => {
+                        setHealthSubTab("tokens");
+                        loadKeyUsage();
+                      }}
                       className={cn(
                         "px-3 py-1.5 rounded-lg text-xs font-bold transition",
                         healthSubTab === "tokens"

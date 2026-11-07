@@ -81,13 +81,13 @@ export interface ProviderCandidate {
   key: string;
 }
 
-/** Parses a comma- or newline-separated key list. Empty entries and duplicates are dropped. */
+/** Parses a comma- or newline-separated key list. Empty entries and duplicates are dropped, and surrounding quotes are stripped. */
 export function parseKeyList(raw: string | undefined): string[] {
   if (!raw) return [];
   const seen = new Set<string>();
   const keys: string[] = [];
   for (const part of raw.split(/[\s,]+/)) {
-    const key = part.trim();
+    const key = part.trim().replace(/^["']|["']$/g, "").replace(/^["']|["']$/g, "");
     if (key && !seen.has(key)) {
       seen.add(key);
       keys.push(key);

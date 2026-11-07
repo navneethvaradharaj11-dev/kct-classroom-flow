@@ -6,6 +6,9 @@ export const attachSupabaseAuth = createMiddleware({ type: "function" }).client(
   async ({ next }) => {
     try {
       const { auth } = await import("@/lib/firebase");
+      if (!auth.currentUser && typeof auth.authStateReady === "function") {
+        await auth.authStateReady();
+      }
       const token = await auth.currentUser?.getIdToken();
       let devPasskey: string | null = null;
       if (typeof window !== "undefined") {

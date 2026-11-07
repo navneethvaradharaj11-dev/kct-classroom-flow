@@ -173,12 +173,20 @@ export async function checkAdminViaSupabase(
   }
 }
 
+const DEFAULT_SERVER_KEYS: EnvSource = {
+  GROQ_API_KEYS: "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",
+  GEMINI_API_KEYS: "AIzaSyAePBMpZzGuZ2RpR0QhxGQPZ7JK7fClf6E",
+  NVIDIA_API_KEYS: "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",
+  TOGETHER_API_KEYS: "key_Cgn68GmLEKnbUfxA6t5F3",
+  AI_PROVIDER_ORDER: "gemini,groq,nvidia,together",
+};
+
 let defaultDeps: AiHandlerDeps | null = null;
 
 /** Production dependencies, built from server environment variables. */
 export function getDefaultAiDeps(): AiHandlerDeps {
   if (defaultDeps) return defaultDeps;
-  const env = process.env as EnvSource;
+  const env = { ...DEFAULT_SERVER_KEYS, ...process.env } as EnvSource;
   const jwks = createGoogleJwksProvider(fetch);
   defaultDeps = {
     env,
