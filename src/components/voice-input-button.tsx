@@ -26,6 +26,7 @@ interface VoiceInputButtonProps {
   variant?: "default" | "outline" | "ghost" | "secondary";
   appendMode?: boolean; // If true, appends transcribed text to currentValue
   language?: string; // Language code (default 'en-US')
+  showFloatingPreview?: boolean; // If false, disables the floating preview card (useful when parent container has its own listening banner)
 }
 
 export function VoiceInputButton({
@@ -39,6 +40,7 @@ export function VoiceInputButton({
   variant = "outline",
   appendMode = true,
   language = "en-US",
+  showFloatingPreview = true,
 }: VoiceInputButtonProps) {
   const {
     permissionState,
@@ -153,8 +155,8 @@ export function VoiceInputButton({
       </Button>
 
       {/* Floating Live Transcript Preview Card */}
-      {isListening && (
-        <div className="absolute bottom-full left-0 mb-2 z-50 w-80 glass rounded-2xl p-3 shadow-2xl border border-primary/40 bg-card/95 backdrop-blur-xl animate-in fade-in zoom-in-95 space-y-2">
+      {isListening && showFloatingPreview && (
+        <div className="absolute bottom-full right-0 mb-2 z-50 w-72 max-w-[calc(100vw-2rem)] glass rounded-2xl p-3 shadow-2xl border border-primary/40 bg-card/95 backdrop-blur-xl animate-in fade-in zoom-in-95 space-y-2">
           <div className="flex items-center justify-between border-b border-border/40 pb-1.5">
             <span className="text-[10px] font-black uppercase tracking-wider text-primary flex items-center gap-1.5">
               <Volume2 className="h-3.5 w-3.5 animate-pulse text-cyan-400" /> Live Transcript Preview

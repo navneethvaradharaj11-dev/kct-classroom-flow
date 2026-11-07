@@ -435,6 +435,7 @@ export function ChatBot() {
               onTranscriptChange={(txt) => setInput(txt)}
               onTranscriptFinal={(txt) => executeQuery(txt)}
               onListeningChange={setIsVoiceListening}
+              showFloatingPreview={false}
               size="icon"
               variant="ghost"
               className={cn(
