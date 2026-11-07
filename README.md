@@ -1,6 +1,8 @@
-# ⚡ KCT PULSE — Enterprise Classroom Engagement & Telemetry
-
 <div align="center">
+
+<img src="./public/favicon.png" width="100" height="100" alt="KCT PULSE Favicon Logo" style="border-radius: 22px; box-shadow: 0 8px 32px rgba(0,0,0,0.35); margin-bottom: 12px;" />
+
+# ⚡ KCT PULSE — Enterprise Classroom Engagement & Telemetry
 
 [![Vercel Deployment](https://img.shields.io/badge/Deployed%20on-Vercel-black?style=for-the-badge&logo=vercel)](https://kct-classroom-flow.vercel.app)
 [![Powered by Supabase](https://img.shields.io/badge/Backend-Supabase-green?style=for-the-badge&logo=supabase)](https://supabase.com)
@@ -371,7 +373,7 @@ KCT PULSE is engineered and maintained with pride for **Kumaraguru College of Te
 - ⚡ **Developed By:** **NAVNEETH V** — [@navneethvaradharaj11-dev](https://github.com/navneethvaradharaj11-dev)
 
 <div align="center">
-  <br />
+  <img src="./public/favicon.png" width="48" height="48" alt="KCT Emblem" style="border-radius: 12px; margin-bottom: 8px;" /><br />
   <b>Kumaraguru College of Technology</b> · Autonomous Institution Affiliated to Anna University · Coimbatore, India.<br />
   <i>Character is Life.</i>
 </div>
