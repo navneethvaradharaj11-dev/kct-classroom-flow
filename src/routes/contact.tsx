@@ -6,6 +6,7 @@ import {
   Copy,
   ExternalLink,
   GraduationCap,
+  Linkedin,
   Mail,
   Palette,
   Terminal,
@@ -15,9 +16,11 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { toast } from "sonner";
 import {
   DEVELOPER_EMAIL,
+  DEVELOPER_LINKEDIN,
   DEVELOPER_NAME,
   DEVELOPER_ROLL,
   DESIGNER_EMAIL,
+  DESIGNER_LINKEDIN,
   DESIGNER_NAME,
   DESIGNER_ROLL,
 } from "@/components/contact-us-modal";
@@ -174,6 +177,16 @@ function ContactPage() {
                     <ExternalLink className="h-3.5 w-3.5" />
                     <span>Email</span>
                   </a>
+                  <a
+                    href={DESIGNER_LINKEDIN}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center h-8 px-3 text-xs font-semibold rounded-md bg-[#0A66C2]/15 text-[#0A66C2] dark:text-[#38bdf8] hover:bg-[#0A66C2]/25 border border-[#0A66C2]/30 transition-colors gap-1.5"
+                    title="Visit LinkedIn Profile"
+                  >
+                    <Linkedin className="h-3.5 w-3.5" />
+                    <span>LinkedIn</span>
+                  </a>
                 </div>
               </div>
             </div>
@@ -197,7 +210,7 @@ function ContactPage() {
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
-                      <Terminal className="h-3.5 w-3.5 text-primary" /> Department of Information Technology (25BIT057)
+                      <Terminal className="h-3.5 w-3.5 text-primary" /> Department of Information Technology ({DEVELOPER_ROLL})
                     </p>
                   </div>
                 </div>
@@ -243,6 +256,16 @@ function ContactPage() {
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     <span>Email</span>
+                  </a>
+                  <a
+                    href={DEVELOPER_LINKEDIN}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center h-8 px-3 text-xs font-semibold rounded-md bg-[#0A66C2]/15 text-[#0A66C2] dark:text-[#38bdf8] hover:bg-[#0A66C2]/25 border border-[#0A66C2]/30 transition-colors gap-1.5"
+                    title="Visit LinkedIn Profile"
+                  >
+                    <Linkedin className="h-3.5 w-3.5" />
+                    <span>LinkedIn</span>
                   </a>
                 </div>
               </div>

@@ -14,6 +14,7 @@ import {
   Copy,
   ExternalLink,
   GraduationCap,
+  Linkedin,
   Mail,
   MessageSquare,
   Palette,
@@ -30,9 +31,11 @@ interface ContactUsModalProps {
 export const DEVELOPER_EMAIL = "navneeth.25it@kct.ac.in";
 export const DEVELOPER_NAME = "Navneeth V";
 export const DEVELOPER_ROLL = "25BIT057";
+export const DEVELOPER_LINKEDIN = "https://www.linkedin.com/in/navneeth-varadharaj-539081380/";
 export const DESIGNER_EMAIL = "tharun.25ei@kct.ac.in";
 export const DESIGNER_NAME = "Tharun N E";
 export const DESIGNER_ROLL = "25BEI057";
+export const DESIGNER_LINKEDIN = "https://www.linkedin.com/in/tharunmtbracer21/";
 
 export function ContactUsModal({ children, defaultView = "contact" }: ContactUsModalProps) {
   const [open, setOpen] = useState(false);
@@ -198,6 +201,16 @@ export function ContactUsModal({ children, defaultView = "contact" }: ContactUsM
                     <ExternalLink className="h-3 w-3" />
                     <span>Email</span>
                   </a>
+                  <a
+                    href={DESIGNER_LINKEDIN}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center h-7 px-2.5 text-xs font-semibold rounded-md bg-[#0A66C2]/15 text-[#0A66C2] dark:text-[#38bdf8] hover:bg-[#0A66C2]/25 border border-[#0A66C2]/30 transition-colors gap-1"
+                    title="Visit LinkedIn Profile"
+                  >
+                    <Linkedin className="h-3 w-3" />
+                    <span>LinkedIn</span>
+                  </a>
                 </div>
               </div>
             </div>
@@ -267,6 +280,16 @@ export function ContactUsModal({ children, defaultView = "contact" }: ContactUsM
                   >
                     <ExternalLink className="h-3 w-3" />
                     <span>Email</span>
+                  </a>
+                  <a
+                    href={DEVELOPER_LINKEDIN}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center h-7 px-2.5 text-xs font-semibold rounded-md bg-[#0A66C2]/15 text-[#0A66C2] dark:text-[#38bdf8] hover:bg-[#0A66C2]/25 border border-[#0A66C2]/30 transition-colors gap-1"
+                    title="Visit LinkedIn Profile"
+                  >
+                    <Linkedin className="h-3 w-3" />
+                    <span>LinkedIn</span>
                   </a>
                 </div>
               </div>
