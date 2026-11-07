@@ -29,13 +29,6 @@ interface BotMessage {
   timestamp: string;
 }
 
-const DEFAULT_SUGGESTIONS = [
-  "How do students join?",
-  "How do quizzes work?",
-  "What is the engagement formula?",
-  "How to export PDF reports?",
-];
-
 export function ChatBot() {
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -69,6 +62,7 @@ export function ChatBot() {
           "How do students join a session?",
           "How do I create a new quiz?",
           "How to embed into Google Slides?",
+          "How to export PDF reports?",
         ],
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       },
@@ -335,11 +329,11 @@ export function ChatBot() {
                         </div>
                       )}
 
-                      {/* Suggested Follow-Ups */}
+                      {/* Suggested Questions */}
                       {isAi && msg.suggestedFollowUps && msg.suggestedFollowUps.length > 0 && idx === messages.length - 1 && (
                         <div className="pt-1.5 space-y-1">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-1">
-                            Suggested Follow-Ups:
+                            Suggested Questions:
                           </span>
                           <div className="flex flex-wrap gap-1.5">
                             {msg.suggestedFollowUps.map((fu) => (
@@ -360,29 +354,6 @@ export function ChatBot() {
                 </div>
               );
             })}
-
-            {/* Suggested Question Chips (displayed when only welcome message is present) */}
-            {messages.length === 1 && (
-              <div className="pt-2 pb-1 space-y-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-1">
-                  Suggested Questions:
-                </span>
-                <div className="flex flex-col gap-1.5">
-                  {DEFAULT_SUGGESTIONS.map((suggestion) => (
-                    <button
-                      key={suggestion}
-                      onClick={() => executeQuery(suggestion)}
-                      className="text-left text-xs bg-card/80 hover:bg-accent/60 border border-border/60 hover:border-primary/40 text-foreground p-2 rounded-xl transition cursor-pointer flex items-center justify-between group"
-                    >
-                      <span>{suggestion}</span>
-                      <span className="text-primary text-xs opacity-0 group-hover:opacity-100 transition">
-                        →
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
 
             {loading && (
               <div className="flex items-start gap-2 max-w-[85%] text-xs mr-auto animate-pulse">
