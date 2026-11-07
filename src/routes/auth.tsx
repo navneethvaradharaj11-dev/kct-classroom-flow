@@ -19,6 +19,7 @@ import { auth } from "@/lib/firebase";
 import { logUserLogin } from "@/lib/login-logger";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ContactUsModal } from "@/components/contact-us-modal";
+import { FeedbackModal } from "@/components/feedback-modal";
 import { formatDisplayName } from "@/lib/utils";
 import {
   signInWithPopup,
@@ -594,6 +595,12 @@ function AuthPage() {
             <span className="text-primary">
               Developed by <span className="font-bold text-foreground/85">NAVNEETH V</span>
             </span>
+            <span className="text-border/50">·</span>
+            <FeedbackModal>
+              <button className="hover:text-foreground text-muted-foreground font-semibold cursor-pointer transition-colors">
+                Feedback
+              </button>
+            </FeedbackModal>
             <span className="text-border/50">·</span>
             <ContactUsModal>
               <button className="hover:text-foreground text-primary font-bold cursor-pointer transition-colors">

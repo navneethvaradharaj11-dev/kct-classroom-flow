@@ -38,3 +38,4 @@ fix-vercel-envs.js
 .vs/
 scratch/
 supabase/.temp/
+*.db

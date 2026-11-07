@@ -12,6 +12,7 @@ import { auth } from "@/lib/firebase";
 import { onAuthStateChanged } from "firebase/auth";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ContactUsModal } from "@/components/contact-us-modal";
+import { FeedbackModal } from "@/components/feedback-modal";
 import { useExamIntegrity } from "@/hooks/use-exam-integrity";
 import { VoiceInputButton } from "@/components/voice-input-button";
 
@@ -1364,9 +1365,15 @@ function Wrap({
             <span className="font-bold text-foreground/70 tracking-wide">NAVNEETH V</span>
           </span>
           <span className="text-border/50">·</span>
+          <FeedbackModal>
+            <button className="hover:text-foreground font-semibold cursor-pointer transition-colors">
+              Feedback
+            </button>
+          </FeedbackModal>
+          <span className="text-border/50">·</span>
           <ContactUsModal>
             <button className="hover:text-foreground font-semibold cursor-pointer transition-colors">
-              Contact Us & Feedback
+              Contact Us
             </button>
           </ContactUsModal>
         </div>

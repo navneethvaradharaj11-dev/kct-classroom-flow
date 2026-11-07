@@ -2,6 +2,7 @@ import { createFileRoute, Outlet, Link, useRouterState } from "@tanstack/react-r
 import { AppSidebar } from "@/components/app-sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ContactUsModal } from "@/components/contact-us-modal";
+import { FeedbackModal } from "@/components/feedback-modal";
 import { LayoutDashboard, Presentation, BarChart3, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -90,9 +91,15 @@ function DashboardLayout() {
                 Developed by <span className="font-semibold text-foreground/80">NAVNEETH V</span>
               </span>
               <span className="text-border/60">·</span>
+              <FeedbackModal>
+                <button className="hover:text-foreground font-semibold cursor-pointer transition-colors">
+                  Feedback
+                </button>
+              </FeedbackModal>
+              <span className="text-border/60">·</span>
               <ContactUsModal>
                 <button className="hover:text-foreground font-semibold cursor-pointer transition-colors">
-                  Contact Us & Feedback
+                  Contact Us
                 </button>
               </ContactUsModal>
             </div>

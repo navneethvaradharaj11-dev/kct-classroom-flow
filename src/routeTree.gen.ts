@@ -12,8 +12,10 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as ContactRouteImport } from './routes/contact'
 import { Route as DeveloperRouteImport } from './routes/developer'
 import { Route as DeveloperWafRouteImport } from './routes/developer-waf'
+import { Route as FeedbackRouteImport } from './routes/feedback'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as EmbedCodeRouteImport } from './routes/embed.$code'
 import { Route as JoinCodeRouteImport } from './routes/join.$code'
@@ -42,6 +44,11 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ContactRoute = ContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DeveloperRoute = DeveloperRouteImport.update({
   id: '/developer',
   path: '/developer',
@@ -50,6 +57,11 @@ const DeveloperRoute = DeveloperRouteImport.update({
 const DeveloperWafRoute = DeveloperWafRouteImport.update({
   id: '/developer-waf',
   path: '/developer-waf',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeedbackRoute = FeedbackRouteImport.update({
+  id: '/feedback',
+  path: '/feedback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
@@ -131,8 +143,10 @@ const AuthenticatedDashboardSessionIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/contact': typeof ContactRoute
   '/developer': typeof DeveloperRoute
   '/developer-waf': typeof DeveloperWafRoute
+  '/feedback': typeof FeedbackRoute
   '/dashboard': typeof AuthenticatedDashboardRouteWithChildren
   '/embed/$code': typeof EmbedCodeRoute
   '/join/$code': typeof JoinCodeRoute
@@ -150,8 +164,10 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/contact': typeof ContactRoute
   '/developer': typeof DeveloperRoute
   '/developer-waf': typeof DeveloperWafRoute
+  '/feedback': typeof FeedbackRoute
   '/embed/$code': typeof EmbedCodeRoute
   '/join/$code': typeof JoinCodeRoute
   '/dashboard/developer': typeof AuthenticatedDashboardDeveloperRoute
@@ -170,8 +186,10 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/contact': typeof ContactRoute
   '/developer': typeof DeveloperRoute
   '/developer-waf': typeof DeveloperWafRoute
+  '/feedback': typeof FeedbackRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRouteWithChildren
   '/embed/$code': typeof EmbedCodeRoute
   '/join/$code': typeof JoinCodeRoute
@@ -191,8 +209,10 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/contact'
     | '/developer'
     | '/developer-waf'
+    | '/feedback'
     | '/dashboard'
     | '/embed/$code'
     | '/join/$code'
@@ -210,8 +230,10 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/contact'
     | '/developer'
     | '/developer-waf'
+    | '/feedback'
     | '/embed/$code'
     | '/join/$code'
     | '/dashboard/developer'
@@ -229,8 +251,10 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/contact'
     | '/developer'
     | '/developer-waf'
+    | '/feedback'
     | '/_authenticated/dashboard'
     | '/embed/$code'
     | '/join/$code'
@@ -250,8 +274,10 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ContactRoute: typeof ContactRoute
   DeveloperRoute: typeof DeveloperRoute
   DeveloperWafRoute: typeof DeveloperWafRoute
+  FeedbackRoute: typeof FeedbackRoute
   EmbedCodeRoute: typeof EmbedCodeRoute
   JoinCodeRoute: typeof JoinCodeRoute
 }
@@ -279,6 +305,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/contact': {
+      id: '/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/developer': {
       id: '/developer'
       path: '/developer'
@@ -291,6 +324,13 @@ declare module '@tanstack/react-router' {
       path: '/developer-waf'
       fullPath: '/developer-waf'
       preLoaderRoute: typeof DeveloperWafRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/feedback': {
+      id: '/feedback'
+      path: '/feedback'
+      fullPath: '/feedback'
+      preLoaderRoute: typeof FeedbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/dashboard': {
@@ -436,8 +476,10 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  ContactRoute: ContactRoute,
   DeveloperRoute: DeveloperRoute,
   DeveloperWafRoute: DeveloperWafRoute,
+  FeedbackRoute: FeedbackRoute,
   EmbedCodeRoute: EmbedCodeRoute,
   JoinCodeRoute: JoinCodeRoute,
 }
