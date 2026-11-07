@@ -2812,7 +2812,6 @@ function DeveloperDashboard() {
                     {activeSection === "security" && "Security & Access Control"}
                     {activeSection === "health" && "System Health & AI Services"}
                     {activeSection === "contact_messages" && "Contact Inquiries"}
-                    {activeSection === "settings" && "System Settings & Maintenance"}
                   </h1>
 
                   <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-black text-emerald-500 uppercase tracking-widest flex items-center gap-1.5">
@@ -2854,7 +2853,6 @@ function DeveloperDashboard() {
                   {activeSection === "security" && "Authentication logs, access control security, failed access attempts, and WAF events."}
                   {activeSection === "health" && "AI provider key pools, live diagnostics, token telemetry, and usage accounting."}
                   {activeSection === "contact_messages" && "Public contact inquiries, support requests, and user communications."}
-                  {activeSection === "settings" && "Platform controls, database maintenance, dataset export, and portal lock."}
                 </p>
               </div>
 
@@ -3423,10 +3421,10 @@ function DeveloperDashboard() {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => setActiveSection("settings")}
+                            onClick={() => handleToggleServerDown()}
                             className="text-[11px] h-7 px-2.5 bg-white/20 border-white/30 text-white hover:bg-white/30 shrink-0 font-bold"
                           >
-                            Manage
+                            Restore Online
                           </Button>
                         </div>
                       )}
@@ -7149,223 +7147,6 @@ function DeveloperDashboard() {
                   })}
                 </div>
               )}
-            </div>
-          </div>
-        )}
-
-        {/* VIEW 11: SYSTEM SETTINGS & MAINTENANCE */}
-        {activeSection === "settings" && (
-          <div className="space-y-6">
-            <div className="glass rounded-2xl p-6 border border-border/60 space-y-6">
-              <div>
-                <h3 className="text-base font-extrabold text-foreground flex items-center gap-2">
-                  <Settings className="h-5 w-5 text-primary" /> Institutional System Settings & Maintenance
-                </h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Emergency controls, database hygiene routines, platform maintenance, and dataset export tools.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Emergency Server Down Mode */}
-                <div className="p-5 rounded-2xl bg-card/60 border border-border/60 space-y-3 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-sm text-foreground flex items-center gap-2">
-                        <AlertOctagon className="h-4 w-4 text-rose-500" /> Emergency Server Down Mode
-                      </span>
-                      <span className={cn("px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider", isServerDown ? "bg-rose-500 text-white" : "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30")}>
-                        {isServerDown ? "ACTIVE (DOWN)" : "ONLINE"}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                      Puts the entire application into maintenance lock and redirects visitors to the emergency developer contact screen.
-                    </p>
-                  </div>
-                  <Button
-                    onClick={handleToggleServerDown}
-                    disabled={isTogglingServerDown}
-                    variant={isServerDown ? "default" : "destructive"}
-                    size="sm"
-                    className="w-full text-xs font-bold rounded-xl h-9"
-                  >
-                    {isTogglingServerDown ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                    ) : null}
-                    {isServerDown ? "Restore Application Online" : "Trigger Emergency Server Down"}
-                  </Button>
-                </div>
-
-                {/* Auto-Draft Mode / Cleanup Stale Sessions */}
-                <div className="p-5 rounded-2xl bg-card/60 border border-border/60 space-y-3 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-sm text-foreground flex items-center gap-2">
-                        <Flame className="h-4 w-4 text-amber-500" /> Stale Session Cleanup
-                      </span>
-                      <span className="text-[10px] font-bold text-muted-foreground font-mono">
-                        {liveSessionsCount} Live
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                      Demotes old or abandoned live classroom sessions back into draft mode to preserve platform performance and prevent ghost connections.
-                    </p>
-                  </div>
-                  <Button
-                    onClick={handleDemoteAllLiveToDraft}
-                    disabled={isDemotingAll}
-                    variant="outline"
-                    size="sm"
-                    className="w-full text-xs font-bold rounded-xl h-9 border-amber-500/40 text-amber-400 hover:bg-amber-500/10"
-                  >
-                    {isDemotingAll ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : null}
-                    Demote All Live Sessions to Draft ({liveSessionsCount})
-                  </Button>
-                </div>
-
-                {/* Database Hygiene / Purge Test Data */}
-                <div className="p-5 rounded-2xl bg-card/60 border border-border/60 space-y-3 flex flex-col justify-between">
-                  <div>
-                    <span className="font-bold text-sm text-foreground flex items-center gap-2">
-                      <Trash2 className="h-4 w-4 text-muted-foreground" /> Database Hygiene & Test Cleanup
-                    </span>
-                    <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                      Removes orphaned questions with zero responses and cleans empty test classrooms created during development.
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button
-                      onClick={handleRunCleanup}
-                      disabled={isCleaningOrphaned}
-                      variant="outline"
-                      size="sm"
-                      className="flex-1 text-xs font-bold rounded-xl h-9"
-                    >
-                      {isCleaningOrphaned ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                      ) : null}
-                      Clean Orphaned Data
-                    </Button>
-                    <Button
-                      onClick={handlePurgeEmptySessions}
-                      disabled={isPurgingEmpty}
-                      variant="outline"
-                      size="sm"
-                      className="flex-1 text-xs font-bold rounded-xl h-9 text-rose-400 border-rose-500/30 hover:bg-rose-500/10"
-                    >
-                      {isPurgingEmpty ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                      ) : null}
-                      Purge Empty Sessions
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Machine Learning Dataset Export */}
-                <div className="p-5 rounded-2xl bg-card/60 border border-border/60 space-y-3 flex flex-col justify-between">
-                  <div>
-                    <span className="font-bold text-sm text-foreground flex items-center gap-2">
-                      <Zap className="h-4 w-4 text-cyan-400" /> ML Dataset Extraction
-                    </span>
-                    <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-                      Exports anonymized question and response telemetry formatted for training institutional educational models.
-                    </p>
-                  </div>
-                  <div className="flex flex-col sm:flex-row gap-2 mt-2">
-                    <Button
-                      onClick={async () => {
-                        try {
-                          setIsExportingCSV(true);
-                          toast.loading("Extracting and anonymizing ML training dataset...", {
-                            id: "ml-csv",
-                          });
-                          const res = await downloadMLDatasetCSV();
-                          if (res.isTemplate) {
-                            toast.success(
-                              "ML Dataset Template exported successfully with standard feature schema (0 live interactions yet).",
-                              { id: "ml-csv" },
-                            );
-                          } else {
-                            toast.success(
-                              `ML Training Dataset exported successfully (${res.recordCount} records)!`,
-                              { id: "ml-csv" },
-                            );
-                          }
-                        } catch (err: unknown) {
-                          const msg = err instanceof Error ? err.message : String(err);
-                          toast.error(`Export failed: ${msg}`, { id: "ml-csv" });
-                        } finally {
-                          setIsExportingCSV(false);
-                        }
-                      }}
-                      disabled={isExportingCSV}
-                      variant="outline"
-                      size="sm"
-                      className="flex-1 text-xs font-bold rounded-xl h-9 border-cyan-500/40 text-cyan-400 hover:bg-cyan-500/10"
-                    >
-                      {isExportingCSV ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                      ) : null}
-                      Export CSV
-                    </Button>
-                    <Button
-                      onClick={async () => {
-                        try {
-                          setIsSyncingML(true);
-                          toast.loading("Extracting and syncing telemetry to ML Database...", {
-                            id: "ml-sync",
-                          });
-                          const res = await syncMLDatasetToDatabase();
-                          if (res.error) {
-                            toast.error(`Sync error: ${res.error}`, { id: "ml-sync" });
-                          } else if (res.message) {
-                            toast.success(res.message, { id: "ml-sync" });
-                          } else {
-                            const targetLabel =
-                              res.target === "secondary"
-                                ? "secondary ML Database"
-                                : "primary ML Vault";
-                            toast.success(
-                              `Successfully synced ${res.synced} record(s) to ${targetLabel}!`,
-                              { id: "ml-sync" },
-                            );
-                          }
-                        } catch (err: unknown) {
-                          const msg = err instanceof Error ? err.message : String(err);
-                          toast.error(`ML Database Sync failed: ${msg}`, { id: "ml-sync" });
-                        } finally {
-                          setIsSyncingML(false);
-                        }
-                      }}
-                      disabled={isSyncingML}
-                      variant="outline"
-                      size="sm"
-                      className="flex-1 text-xs font-bold rounded-xl h-9 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10"
-                    >
-                      {isSyncingML ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                      ) : null}
-                      Sync to ML Database
-                    </Button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Portal Session Security Lockout */}
-              <div className="pt-4 border-t border-border/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                <div className="space-y-0.5">
-                  <div className="font-bold text-xs text-foreground">Lock Administrative Session</div>
-                  <div className="text-[11px] text-muted-foreground">Terminates the current administrative session and locks the portal.</div>
-                </div>
-                <Button
-                  onClick={handleLockDeveloper}
-                  variant="outline"
-                  size="sm"
-                  className="text-xs font-bold rounded-xl h-8 text-rose-400 border-rose-500/30 hover:bg-rose-500/10 gap-1.5"
-                >
-                  <Lock className="h-3.5 w-3.5" /> Lock Developer Portal
-                </Button>
-              </div>
             </div>
           </div>
         )}

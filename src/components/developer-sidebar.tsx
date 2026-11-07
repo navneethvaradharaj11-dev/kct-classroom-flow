@@ -39,8 +39,7 @@ export type AdminSection =
   | "submissions"
   | "security"
   | "health"
-  | "contact_messages"
-  | "settings";
+  | "contact_messages";
 
 export type TimeframeOption = "1D" | "7D" | "30D" | "ALL" | "CUSTOM";
 
@@ -140,12 +139,6 @@ const navGroups: { group: string; items: NavGroupItem[] }[] = [
         icon: Mail,
         badge: (c) => (c?.unreadFeedback && c.unreadFeedback > 0 ? { text: `${c.unreadFeedback} new`, variant: "amber" } : null),
       },
-    ],
-  },
-  {
-    group: "SYSTEM",
-    items: [
-      { id: "settings", label: "Settings", icon: Settings },
     ],
   },
 ];

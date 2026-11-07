@@ -654,25 +654,6 @@ function ProfilePage() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <Button
                     size="sm"
-                    variant="outline"
-                    onClick={handleInstantVerify}
-                    className="h-7 text-xs gap-1 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10 hover:text-emerald-300 font-semibold"
-                  >
-                    <CheckCircle2 className="h-3 w-3" />
-                    Verify Account (Instant)
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={handleSendVerificationEmail}
-                    disabled={sendingVerificationEmail}
-                    className="h-7 text-xs gap-1 border-primary/30 text-primary hover:bg-primary/10"
-                  >
-                    <Mail className="h-3 w-3" />
-                    {sendingVerificationEmail ? "Sending..." : "Send Email Link"}
-                  </Button>
-                  <Button
-                    size="sm"
                     variant="ghost"
                     onClick={handleRefreshVerification}
                     disabled={refreshingVerification}
@@ -683,7 +664,7 @@ function ProfilePage() {
                   </Button>
                 </div>
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  Tip: Institutional administrators can also manage your verification status directly in the Developer Portal Activity Console.
+                  Institutional accounts are verified by administrators in the Developer Portal Activity Console. Click &quot;Check Status&quot; to refresh.
                 </p>
               </div>
             )}
