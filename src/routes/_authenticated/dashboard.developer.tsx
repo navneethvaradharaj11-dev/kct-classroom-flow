@@ -370,6 +370,7 @@ function DeveloperDashboard() {
   const [verificationSearchQuery, setVerificationSearchQuery] = useState("");
   const [verificationRegistryVersion, setVerificationRegistryVersion] = useState(0);
   const [securitySubTab, setSecuritySubTab] = useState<"overview" | "failed_attempts" | "logins" | "waf">("overview");
+  const [loginSearchQuery, setLoginSearchQuery] = useState("");
   const [healthSubTab, setHealthSubTab] = useState<"infrastructure" | "ai_services" | "tokens">("infrastructure");
   const [questionsSubTab, setQuestionsSubTab] = useState<"management" | "analytics">("management");
   const [demotingSessionId, setDemotingSessionId] = useState<string | null>(null);
@@ -1308,19 +1309,31 @@ function DeveloperDashboard() {
         console.warn("[DeveloperTelemetry] Error loading profiles:", err);
       }
 
-      // 6. Fetch Login Logs (via secure developer RPC)
+      // 6. Fetch Login Logs (via direct query for uncapped records + secure developer RPC fallback)
       let lRows: LoginLogRow[] = [];
       try {
+        const { data: directLogs, error: directErr } = await supabase
+          .from("login_logs")
+          .select("id,user_id,role,email,login_time,logout_time,session_duration,browser,device,operating_system,status")
+          .order("login_time", { ascending: false });
+
         const { data: rpcLogs, error: rpcErr } = await (supabase.rpc as any)(
           "get_developer_login_logs",
-          { dev_passkey: activePasskey, p_limit: 100 },
+          { dev_passkey: activePasskey, p_limit: 5000 },
         );
 
-        if (!rpcErr && rpcLogs && Array.isArray(rpcLogs)) {
-          lRows = rpcLogs as LoginLogRow[];
-        } else if (rpcErr) {
-          console.warn("[DeveloperTelemetry] Error loading login logs via RPC:", rpcErr.message);
+        const logsMap = new Map<string, LoginLogRow>();
+        if (!directErr && directLogs && Array.isArray(directLogs)) {
+          (directLogs as LoginLogRow[]).forEach((l) => logsMap.set(l.id, l));
         }
+        if (!rpcErr && rpcLogs && Array.isArray(rpcLogs)) {
+          (rpcLogs as LoginLogRow[]).forEach((l) => {
+            if (!logsMap.has(l.id)) logsMap.set(l.id, l);
+          });
+        }
+        lRows = Array.from(logsMap.values()).sort(
+          (a, b) => new Date(b.login_time).getTime() - new Date(a.login_time).getTime(),
+        );
       } catch (err) {
         console.warn("[DeveloperTelemetry] Error loading login logs:", err);
       }
@@ -1818,14 +1831,14 @@ function DeveloperDashboard() {
   };
 
   // Filter Data by Timeframe (1D, 7D, 30D, ALL, CUSTOM)
-  const filterByTimeframe = <T extends { created_at?: string; joined_at?: string }>(items: T[]) => {
+  const filterByTimeframe = <T extends { created_at?: string; joined_at?: string; login_time?: string; attempted_at?: string }>(items: T[]) => {
     if (timeframe === "ALL") return items;
     if (timeframe === "CUSTOM") {
       if (!customDateRange) return items;
       const startMs = customDateRange.start.getTime();
       const endMs = customDateRange.end.getTime();
       return items.filter((item) => {
-        const dateStr = item.created_at || item.joined_at;
+        const dateStr = item.login_time || item.created_at || item.joined_at || item.attempted_at;
         if (!dateStr) return true;
         const t = new Date(dateStr).getTime();
         return t >= startMs && t <= endMs;
@@ -1840,7 +1853,7 @@ function DeveloperDashboard() {
     const maxDiff = limits[timeframe] || Infinity;
 
     return items.filter((item) => {
-      const dateStr = item.created_at || item.joined_at;
+      const dateStr = item.login_time || item.created_at || item.joined_at || item.attempted_at;
       if (!dateStr) return true;
       return now - new Date(dateStr).getTime() <= maxDiff;
     });
@@ -1862,6 +1875,56 @@ function DeveloperDashboard() {
     () => filterByTimeframe(responses),
     [responses, timeframe, customDateRange],
   );
+  const filteredLoginLogsByTime = useMemo(
+    () => filterByTimeframe(loginLogs),
+    [loginLogs, timeframe, customDateRange],
+  );
+
+  const countLogins1D = useMemo(() => {
+    const limit = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    return loginLogs.filter((l) => l.login_time && now - new Date(l.login_time).getTime() <= limit).length;
+  }, [loginLogs]);
+
+  const countLogins7D = useMemo(() => {
+    const limit = 7 * 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    return loginLogs.filter((l) => l.login_time && now - new Date(l.login_time).getTime() <= limit).length;
+  }, [loginLogs]);
+
+  const countLogins30D = useMemo(() => {
+    const limit = 30 * 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    return loginLogs.filter((l) => l.login_time && now - new Date(l.login_time).getTime() <= limit).length;
+  }, [loginLogs]);
+
+  const searchedLoginLogs = useMemo(() => {
+    let result = filteredLoginLogsByTime;
+    const q = (loginSearchQuery || searchQuery).toLowerCase().trim();
+    if (q) {
+      result = result.filter((l) => {
+        const email = (l.email || "").toLowerCase();
+        const role = (l.role || "").toLowerCase();
+        const browser = (l.browser || "").toLowerCase();
+        const os = (l.operating_system || "").toLowerCase();
+        const matchedProfile = profiles.find(
+          (p) =>
+            p.id === l.user_id ||
+            (p.email && l.email && p.email.toLowerCase() === l.email.toLowerCase()),
+        );
+        const name = (matchedProfile?.full_name || "").toLowerCase();
+        return (
+          email.includes(q) ||
+          name.includes(q) ||
+          role.includes(q) ||
+          browser.includes(q) ||
+          os.includes(q) ||
+          l.user_id.toLowerCase().includes(q)
+        );
+      });
+    }
+    return result;
+  }, [filteredLoginLogsByTime, loginSearchQuery, searchQuery, profiles]);
 
   // Fetch Uncapped Exact PostgreSQL Database Counts for selected timeframe
   useEffect(() => {
@@ -4822,13 +4885,16 @@ function DeveloperDashboard() {
                       type="button"
                       onClick={() => setSecuritySubTab("logins")}
                       className={cn(
-                        "px-3 py-1.5 rounded-lg text-xs font-bold transition",
+                        "px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5",
                         securitySubTab === "logins"
                           ? "bg-primary text-primary-foreground shadow-sm"
                           : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
                       )}
                     >
-                      Login History ({loginLogs.length})
+                      Login History
+                      <span className="h-4 px-1.5 rounded-full text-[10px] bg-primary/20 text-primary font-bold grid place-items-center">
+                        {filteredLoginLogsByTime.length}
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -4956,140 +5022,254 @@ function DeveloperDashboard() {
 
                 {/* Subtab 3: Login History */}
                 {securitySubTab === "logins" && (
-                  <div className="glass rounded-2xl overflow-hidden border border-border/60">
-                    <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-card/40 border-b border-border/60">
-                      <div className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
-                        Faculty Login Logs & Active Sessions ({loginLogs.length})
-                      </div>
-                      <div className="text-xs text-muted-foreground font-medium">
-                        Active Faculty Online:{" "}
-                        <span className="font-bold text-emerald-400">
-                          {loginLogs.filter((l) => !l.logout_time).length}
+                  <div className="space-y-4">
+                    {/* Metrics Summary Strip */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="glass rounded-2xl p-4 border border-border/60 space-y-1">
+                        <span className="text-[11px] font-bold uppercase text-muted-foreground">
+                          Logins in Window ({timeframeDisplay})
                         </span>
+                        <div className="text-2xl font-black text-foreground">
+                          {searchedLoginLogs.length}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          {timeframe === "ALL"
+                            ? `All ${loginLogs.length} historical login events`
+                            : `${searchedLoginLogs.length} of ${loginLogs.length} records in this timeframe`}
+                        </p>
+                      </div>
+
+                      <div className="glass rounded-2xl p-4 border border-border/60 space-y-1">
+                        <span className="text-[11px] font-bold uppercase text-muted-foreground">
+                          Currently Online Faculty
+                        </span>
+                        <div className="text-2xl font-black text-emerald-400 flex items-center gap-2">
+                          <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                          {searchedLoginLogs.filter((l) => !l.logout_time).length} Active
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          Instructors with live unclosed sessions
+                        </p>
+                      </div>
+
+                      <div className="glass rounded-2xl p-4 border border-border/60 space-y-1">
+                        <span className="text-[11px] font-bold uppercase text-muted-foreground">
+                          Distinct User Identities
+                        </span>
+                        <div className="text-2xl font-black text-blue-400">
+                          {new Set(searchedLoginLogs.map((l) => l.email || l.user_id)).size}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          Unique faculty accounts authenticated
+                        </p>
                       </div>
                     </div>
 
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-card/80 border-b border-border/60 text-muted-foreground font-extrabold uppercase tracking-wider">
-                          <tr>
-                            <th className="px-4 py-3">Faculty / User</th>
-                            <th className="px-4 py-3">Role</th>
-                            <th className="px-4 py-3">Login Time</th>
-                            <th className="px-4 py-3">Logout Time</th>
-                            <th className="px-4 py-3">Session Duration</th>
-                            <th className="px-4 py-3">Browser / Device</th>
-                            <th className="px-4 py-3">Status</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border/40">
-                          {loginLogs.length === 0 ? (
+                    {/* Filter and Search Bar: 1D, 7D, 30D, ALL Split Buttons + Search Input */}
+                    <div className="glass rounded-2xl p-4 border border-border/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-bold text-muted-foreground mr-1 flex items-center gap-1.5">
+                          <Clock className="h-3.5 w-3.5" /> Timeframe:
+                        </span>
+                        {(
+                          [
+                            { key: "1D", label: "1D", count: countLogins1D },
+                            { key: "7D", label: "7D", count: countLogins7D },
+                            { key: "30D", label: "30D", count: countLogins30D },
+                            { key: "ALL", label: "ALL", count: loginLogs.length },
+                          ] as const
+                        ).map((tf) => (
+                          <button
+                            key={tf.key}
+                            type="button"
+                            onClick={() => setTimeframe(tf.key)}
+                            className={cn(
+                              "px-3 py-1 rounded-lg text-xs font-bold transition border flex items-center gap-1.5",
+                              timeframe === tf.key
+                                ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                                : "bg-card/50 text-muted-foreground border-border hover:text-foreground hover:bg-accent/40",
+                            )}
+                          >
+                            <span>{tf.label}</span>
+                            <span className="text-[10px] opacity-80 font-mono">({tf.count})</span>
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="relative w-full sm:w-72">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                        <Input
+                          placeholder="Search faculty name, email, or role..."
+                          value={loginSearchQuery}
+                          onChange={(e) => setLoginSearchQuery(e.target.value)}
+                          className="h-8 pl-8 pr-7 text-xs bg-card/50"
+                        />
+                        {loginSearchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setLoginSearchQuery("")}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5"
+                            title="Clear search"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Table View */}
+                    <div className="glass rounded-2xl overflow-hidden border border-border/60">
+                      <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-card/40 border-b border-border/60">
+                        <div className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                          <Clock className="h-4 w-4 text-primary" />
+                          Faculty Login Logs & Active Sessions ({searchedLoginLogs.length})
+                        </div>
+                        <div className="text-xs text-muted-foreground font-medium">
+                          Active Faculty Online:{" "}
+                          <span className="font-bold text-emerald-400">
+                            {searchedLoginLogs.filter((l) => !l.logout_time).length}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-card/80 border-b border-border/60 text-muted-foreground font-extrabold uppercase tracking-wider">
                             <tr>
-                              <td colSpan={7} className="text-center py-8 text-muted-foreground">
-                                No login history recorded yet.
-                              </td>
+                              <th className="px-4 py-3">Faculty / User</th>
+                              <th className="px-4 py-3">Role</th>
+                              <th className="px-4 py-3">Login Time</th>
+                              <th className="px-4 py-3">Logout Time</th>
+                              <th className="px-4 py-3">Session Duration</th>
+                              <th className="px-4 py-3">Browser / Device</th>
+                              <th className="px-4 py-3">Status</th>
                             </tr>
-                          ) : (
-                            loginLogs.map((log) => {
-                              const isOnline = !log.logout_time;
-                              const rawDuration = log.session_duration;
-                              const durationSec =
-                                typeof rawDuration === "number"
-                                  ? rawDuration
-                                  : typeof rawDuration === "string"
-                                    ? parseInt(rawDuration, 10) || 0
-                                    : 0;
-                              const durationFormatted =
-                                durationSec > 0
-                                  ? `${Math.floor(durationSec / 60)}m ${durationSec % 60}s`
-                                  : isOnline
-                                    ? "Active"
-                                    : "< 1m";
+                          </thead>
+                          <tbody className="divide-y divide-border/40">
+                            {searchedLoginLogs.length === 0 ? (
+                              <tr>
+                                <td colSpan={7} className="text-center py-12 text-muted-foreground space-y-2">
+                                  <Clock className="h-8 w-8 mx-auto text-muted-foreground/50 mb-2" />
+                                  <div className="font-bold text-foreground">
+                                    No login records found for {timeframeDisplay}
+                                  </div>
+                                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                                    Try expanding the timeframe or resetting your search filter.
+                                  </p>
+                                  {timeframe !== "ALL" && (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => setTimeframe("ALL")}
+                                      className="mt-2 h-7 text-xs border-primary/30 text-primary hover:bg-primary/10"
+                                    >
+                                      Show All Time ({loginLogs.length})
+                                    </Button>
+                                  )}
+                                </td>
+                              </tr>
+                            ) : (
+                              searchedLoginLogs.map((log) => {
+                                const isOnline = !log.logout_time;
+                                const rawDuration = log.session_duration;
+                                const durationSec =
+                                  typeof rawDuration === "number"
+                                    ? rawDuration
+                                    : typeof rawDuration === "string"
+                                      ? parseInt(rawDuration, 10) || 0
+                                      : 0;
+                                const durationFormatted =
+                                  durationSec > 0
+                                    ? `${Math.floor(durationSec / 60)}m ${durationSec % 60}s`
+                                    : isOnline
+                                      ? "Active"
+                                      : "< 1m";
 
-                              const matchedProfile = profiles.find(
-                                (p) =>
-                                  p.id === log.user_id ||
-                                  (p.email && log.email && p.email.toLowerCase() === log.email.toLowerCase()),
-                              );
-                              const resolvedName = formatDisplayName(
-                                matchedProfile?.full_name,
-                                log.email,
-                                log.user_id,
-                              );
+                                const matchedProfile = profiles.find(
+                                  (p) =>
+                                    p.id === log.user_id ||
+                                    (p.email && log.email && p.email.toLowerCase() === log.email.toLowerCase()),
+                                );
+                                const resolvedName = formatDisplayName(
+                                  matchedProfile?.full_name,
+                                  log.email,
+                                  log.user_id,
+                                );
 
-                              return (
-                                <tr key={log.id} className="hover:bg-accent/40 transition">
-                                  <td className="px-4 py-3 font-semibold text-foreground">
-                                    <div className="flex flex-col gap-0.5">
-                                      <span className="font-bold text-foreground text-xs flex items-center gap-1.5">
-                                        {resolvedName}
-                                        {log.role === "developer" && (
-                                          <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-400 border border-amber-500/40">
-                                            Dev Access
-                                          </span>
+                                return (
+                                  <tr key={log.id} className="hover:bg-accent/40 transition">
+                                    <td className="px-4 py-3 font-semibold text-foreground">
+                                      <div className="flex flex-col gap-0.5">
+                                        <span className="font-bold text-foreground text-xs flex items-center gap-1.5">
+                                          {resolvedName}
+                                          {log.role === "developer" && (
+                                            <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-400 border border-amber-500/40">
+                                              Dev Access
+                                            </span>
+                                          )}
+                                        </span>
+                                        <span className="text-[11px] text-muted-foreground font-mono font-normal">
+                                          {log.email || `User ${log.user_id.slice(0, 8)}`}
+                                        </span>
+                                      </div>
+                                    </td>
+                                    <td className="px-4 py-3">
+                                      <span
+                                        className={cn(
+                                          "capitalize px-2 py-0.5 rounded text-[10px] font-bold border",
+                                          log.role === "developer"
+                                            ? "bg-amber-500/10 text-amber-400 border-amber-500/30"
+                                            : log.role === "waf_admin"
+                                              ? "bg-purple-500/10 text-purple-400 border-purple-500/30"
+                                              : "bg-primary/10 text-primary border-primary/20",
                                         )}
+                                      >
+                                        {log.role}
                                       </span>
-                                      <span className="text-[11px] text-muted-foreground font-mono font-normal">
-                                        {log.email || `User ${log.user_id.slice(0, 8)}`}
+                                    </td>
+                                    <td className="px-4 py-3 text-muted-foreground font-mono text-xs">
+                                      {new Date(log.login_time).toLocaleString(undefined, {
+                                        dateStyle: "medium",
+                                        timeStyle: "medium",
+                                      })}
+                                    </td>
+                                    <td className="px-4 py-3 text-muted-foreground font-mono text-xs">
+                                      {log.logout_time
+                                        ? new Date(log.logout_time).toLocaleString(undefined, {
+                                            dateStyle: "medium",
+                                            timeStyle: "medium",
+                                          })
+                                        : "Active Session"}
+                                    </td>
+                                    <td className="px-4 py-3 font-mono font-semibold text-foreground">
+                                      {durationFormatted}
+                                    </td>
+                                    <td className="px-4 py-3 text-muted-foreground">
+                                      {log.browser || "Browser"} • {log.device || "Desktop"} (
+                                      {log.operating_system || "OS"})
+                                    </td>
+                                    <td className="px-4 py-3">
+                                      <span
+                                        className={cn(
+                                          "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider border",
+                                          isOnline
+                                            ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
+                                            : "bg-muted text-muted-foreground border-border",
+                                        )}
+                                      >
+                                        {isOnline && (
+                                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                                        )}
+                                        {isOnline ? "Online" : "Logged Out"}
                                       </span>
-                                    </div>
-                                  </td>
-                                  <td className="px-4 py-3">
-                                    <span
-                                      className={cn(
-                                        "capitalize px-2 py-0.5 rounded text-[10px] font-bold border",
-                                        log.role === "developer"
-                                          ? "bg-amber-500/10 text-amber-400 border-amber-500/30"
-                                          : log.role === "waf_admin"
-                                            ? "bg-purple-500/10 text-purple-400 border-purple-500/30"
-                                            : "bg-primary/10 text-primary border-primary/20",
-                                      )}
-                                    >
-                                      {log.role}
-                                    </span>
-                                  </td>
-                                  <td className="px-4 py-3 text-muted-foreground font-mono text-xs">
-                                    {new Date(log.login_time).toLocaleString(undefined, {
-                                      dateStyle: "medium",
-                                      timeStyle: "medium",
-                                    })}
-                                  </td>
-                                  <td className="px-4 py-3 text-muted-foreground font-mono text-xs">
-                                    {log.logout_time
-                                      ? new Date(log.logout_time).toLocaleString(undefined, {
-                                          dateStyle: "medium",
-                                          timeStyle: "medium",
-                                        })
-                                      : "Active Session"}
-                                  </td>
-                                  <td className="px-4 py-3 font-mono font-semibold text-foreground">
-                                    {durationFormatted}
-                                  </td>
-                                  <td className="px-4 py-3 text-muted-foreground">
-                                    {log.browser || "Browser"} • {log.device || "Desktop"} (
-                                    {log.operating_system || "OS"})
-                                  </td>
-                                  <td className="px-4 py-3">
-                                    <span
-                                      className={cn(
-                                        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider border",
-                                        isOnline
-                                          ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
-                                          : "bg-muted text-muted-foreground border-border",
-                                      )}
-                                    >
-                                      {isOnline && (
-                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                                      )}
-                                      {isOnline ? "Online" : "Logged Out"}
-                                    </span>
-                                  </td>
-                                </tr>
-                              );
-                            })
-                          )}
-                        </tbody>
-                      </table>
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
                   </div>
                 )}
