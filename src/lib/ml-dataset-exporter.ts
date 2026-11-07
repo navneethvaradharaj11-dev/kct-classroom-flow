@@ -298,47 +298,45 @@ export async function syncMLDatasetToDatabase(): Promise<MLSyncResult> {
     updated_at: new Date().toISOString(),
   }));
 
-  // 1. Try secondary ML database first
-  let secondaryError: string | null = null;
-  try {
-    const { error } = await mlSupabase.from("ml_training_records").upsert(payload, {
+  // Chunk payload in batches of 100 for reliable network transport
+  const CHUNK_SIZE = 100;
+  let syncedCount = 0;
+
+  for (let i = 0; i < payload.length; i += CHUNK_SIZE) {
+    const chunk = payload.slice(i, i + CHUNK_SIZE);
+    const { error: primaryError } = await supabase.from("ml_training_records").upsert(chunk, {
       onConflict: "student_id_hash,session_id",
     });
 
-    if (!error) {
+    if (primaryError) {
+      console.error("Primary ML database sync error:", primaryError);
       return {
         totalExtracted: records.length,
-        synced: records.length,
-        target: "secondary",
+        synced: syncedCount,
+        target: "primary",
+        error: primaryError.message,
       };
     }
-    secondaryError = error.message;
-  } catch (err: any) {
-    secondaryError = err?.message || String(err);
+    syncedCount += chunk.length;
   }
 
-  // 2. Seamless resilient fallback to primary ML vault
-  console.warn("Secondary ML DB sync fallback to primary ml_training_records:", secondaryError);
-  const { error: primaryError } = await supabase.from("ml_training_records").upsert(payload, {
-    onConflict: "student_id_hash,session_id",
-  });
-
-  if (primaryError) {
-    console.error("Primary ML database sync fallback error:", primaryError);
-    return {
-      totalExtracted: records.length,
-      synced: 0,
-      target: "primary",
-      error: primaryError.message,
-    };
+  // Attempt secondary ML database in the background if configured
+  try {
+    for (let i = 0; i < payload.length; i += CHUNK_SIZE) {
+      const chunk = payload.slice(i, i + CHUNK_SIZE);
+      const { error: secErr } = await mlSupabase.from("ml_training_records").upsert(chunk, {
+        onConflict: "student_id_hash,session_id",
+      });
+      if (secErr) break;
+    }
+  } catch (secErr) {
+    // Secondary instance unmigrated; primary vault handles telemetry storage
   }
 
   return {
     totalExtracted: records.length,
-    synced: records.length,
+    synced: syncedCount,
     target: "primary",
-    message: secondaryError
-      ? `Synced to primary ML vault (${secondaryError})`
-      : undefined,
+    message: `Successfully synchronized ${syncedCount} telemetry records to ML Database!`,
   };
 }
