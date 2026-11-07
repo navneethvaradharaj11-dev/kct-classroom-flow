@@ -93,8 +93,9 @@ import { supabase } from "@/integrations/supabase/client";
  * Checks all live sessions in Supabase and automatically updates any
  * session that has been active for more than 1 hour (or past its expires_at)
  * back to "draft" mode.
+ * Returns the count of sessions demoted to draft.
  */
-export async function autoDraftStaleSessions() {
+export async function autoDraftStaleSessions(): Promise<number> {
   try {
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).getTime();
     const now = Date.now();
@@ -104,7 +105,7 @@ export async function autoDraftStaleSessions() {
       .select("id, created_at, expires_at")
       .eq("status", "live");
 
-    if (error || !liveSessions || liveSessions.length === 0) return;
+    if (error || !liveSessions || liveSessions.length === 0) return 0;
 
     const idsToDraft: string[] = [];
 
@@ -128,9 +129,104 @@ export async function autoDraftStaleSessions() {
       console.log(
         `⚡ Auto-demoted ${idsToDraft.length} stale live session(s) active > 1 hour back to draft mode.`,
       );
+      return idsToDraft.length;
     }
+    return 0;
   } catch (err) {
     console.error("Error in autoDraftStaleSessions:", err);
+    return 0;
+  }
+}
+
+export interface CleanOrphanedResult {
+  cleanedQuestions: number;
+  cleanedResponses: number;
+  cleanedParticipants: number;
+  staleDraftsUpdated: number;
+}
+
+/**
+ * Performs database hygiene:
+ * - Demotes stale live sessions (>1hr old) to draft mode
+ * - Cleans orphaned questions pointing to non-existent sessions
+ * - Cleans orphaned participants pointing to non-existent sessions
+ * - Cleans orphaned responses pointing to non-existent questions or participants
+ */
+export async function cleanOrphanedData(): Promise<CleanOrphanedResult> {
+  const result: CleanOrphanedResult = {
+    cleanedQuestions: 0,
+    cleanedResponses: 0,
+    cleanedParticipants: 0,
+    staleDraftsUpdated: 0,
+  };
+
+  try {
+    // 1. Auto-demote stale sessions
+    result.staleDraftsUpdated = await autoDraftStaleSessions();
+
+    // 2. Fetch all valid session IDs
+    const { data: sessions } = await supabase.from("sessions").select("id");
+    const validSessionIds = new Set((sessions || []).map((s: { id: string }) => s.id));
+
+    // 3. Clean orphaned questions (session_id no longer exists)
+    const { data: questions } = await supabase.from("questions").select("id, session_id");
+    if (questions && questions.length > 0) {
+      const orphanedQIds = questions
+        .filter((q: { id: string; session_id: string }) => !validSessionIds.has(q.session_id))
+        .map((q: { id: string }) => q.id);
+
+      if (orphanedQIds.length > 0) {
+        const { error } = await supabase.from("questions").delete().in("id", orphanedQIds);
+        if (!error) {
+          result.cleanedQuestions = orphanedQIds.length;
+        }
+      }
+    }
+
+    // 4. Clean orphaned participants (session_id no longer exists)
+    const { data: participants } = await supabase.from("participants").select("id, session_id");
+    if (participants && participants.length > 0) {
+      const orphanedPIds = participants
+        .filter((p: { id: string; session_id: string }) => !validSessionIds.has(p.session_id))
+        .map((p: { id: string }) => p.id);
+
+      if (orphanedPIds.length > 0) {
+        const { error } = await supabase.from("participants").delete().in("id", orphanedPIds);
+        if (!error) {
+          result.cleanedParticipants = orphanedPIds.length;
+        }
+      }
+    }
+
+    // 5. Clean orphaned responses (question_id or participant_id no longer exists)
+    const { data: validQuestions } = await supabase.from("questions").select("id");
+    const { data: validParticipants } = await supabase.from("participants").select("id");
+    const validQSet = new Set((validQuestions || []).map((q: { id: string }) => q.id));
+    const validPSet = new Set((validParticipants || []).map((p: { id: string }) => p.id));
+
+    const { data: responses } = await supabase
+      .from("responses")
+      .select("id, question_id, participant_id");
+    if (responses && responses.length > 0) {
+      const orphanedRIds = responses
+        .filter(
+          (r: { id: string; question_id: string; participant_id: string }) =>
+            !validQSet.has(r.question_id) || !validPSet.has(r.participant_id),
+        )
+        .map((r: { id: string }) => r.id);
+
+      if (orphanedRIds.length > 0) {
+        const { error } = await supabase.from("responses").delete().in("id", orphanedRIds);
+        if (!error) {
+          result.cleanedResponses = orphanedRIds.length;
+        }
+      }
+    }
+
+    return result;
+  } catch (err) {
+    console.error("Error in cleanOrphanedData:", err);
+    return result;
   }
 }
 

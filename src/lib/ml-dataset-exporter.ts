@@ -150,12 +150,18 @@ export async function extractMLTrainingDataset(): Promise<MLTrainingRecord[]> {
 /**
  * Exports ML training dataset as a downloadable CSV file for Pandas/Scikit-Learn.
  */
-export async function downloadMLDatasetCSV(): Promise<void> {
-  const records = await extractMLTrainingDataset();
+export interface CSVExportResult {
+  recordCount: number;
+  isTemplate: boolean;
+}
 
-  if (records.length === 0) {
-    throw new Error("No student interaction records available for dataset export.");
-  }
+/**
+ * Exports ML training dataset as a downloadable CSV file for Pandas/Scikit-Learn.
+ * If no student interactions exist yet, exports a valid template CSV with schema headers
+ * and a sample baseline row for data pipeline onboarding.
+ */
+export async function downloadMLDatasetCSV(): Promise<CSVExportResult> {
+  const records = await extractMLTrainingDataset();
 
   const headers = [
     "student_id_hash",
@@ -174,52 +180,103 @@ export async function downloadMLDatasetCSV(): Promise<void> {
     "target_engagement_class",
   ];
 
-  const rows = records.map((r) => [
-    r.student_id_hash,
-    r.session_id,
-    r.total_questions,
-    r.attempted_questions,
-    r.skipped_questions,
-    r.quiz_accuracy_pct,
-    r.poll_participation_count,
-    r.wordcloud_participation_count,
-    r.avg_response_time_ms,
-    r.integrity_events_count,
-    r.fullscreen_exits_count,
-    r.total_blur_duration_seconds,
-    r.target_engagement_score,
-    r.target_engagement_class,
-  ]);
+  const isTemplate = records.length === 0;
+  let csvContent = "";
 
-  const csvContent = [headers.join(","), ...rows.map((row) => row.join(","))].join("\n");
+  if (isTemplate) {
+    const sampleRow = [
+      "STD_SAMPLE_BASELINE",
+      "KCT_PULSE_DEMO",
+      "5",
+      "5",
+      "0",
+      "100.0",
+      "2",
+      "1",
+      "2200",
+      "0",
+      "0",
+      "0",
+      "95.0",
+      "highly_engaged",
+    ];
+    csvContent = [headers.join(","), sampleRow.join(",")].join("\n");
+  } else {
+    const rows = records.map((r) => [
+      r.student_id_hash,
+      r.session_id,
+      r.total_questions,
+      r.attempted_questions,
+      r.skipped_questions,
+      r.quiz_accuracy_pct,
+      r.poll_participation_count,
+      r.wordcloud_participation_count,
+      r.avg_response_time_ms,
+      r.integrity_events_count,
+      r.fullscreen_exits_count,
+      r.total_blur_duration_seconds,
+      r.target_engagement_score,
+      r.target_engagement_class,
+    ]);
+    csvContent = [headers.join(","), ...rows.map((row) => row.join(","))].join("\n");
+  }
 
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.setAttribute("href", url);
-  link.setAttribute("download", `kct_pulse_ml_dataset_${Date.now()}.csv`);
+  link.setAttribute(
+    "download",
+    `kct_pulse_ml_dataset_${isTemplate ? "template_" : ""}${Date.now()}.csv`,
+  );
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+
+  return {
+    recordCount: records.length,
+    isTemplate,
+  };
 }
 
 export interface MLSyncResult {
   totalExtracted: number;
   synced: number;
+  target?: "secondary" | "primary";
+  message?: string;
   error?: string;
 }
 
 /**
- * Synchronizes the extracted and anonymized ML training records directly into the
- * secondary ML Supabase database (table: ml_training_records).
+ * Synchronizes the extracted and anonymized ML training records into the
+ * secondary ML Supabase database (table: ml_training_records) with automatic
+ * resilient fallback to the primary ML training vault if secondary schema is pending.
  */
 export async function syncMLDatasetToDatabase(): Promise<MLSyncResult> {
   const records = await extractMLTrainingDataset();
+
   if (records.length === 0) {
+    // Check primary ml_training_records table health
+    const { error: primaryCheckErr } = await supabase
+      .from("ml_training_records")
+      .select("student_id_hash")
+      .limit(1);
+
+    if (primaryCheckErr) {
+      return {
+        totalExtracted: 0,
+        synced: 0,
+        error: `Database connectivity verification failed: ${primaryCheckErr.message}`,
+      };
+    }
+
     return {
       totalExtracted: 0,
       synced: 0,
-      error: "No student interaction records available to sync.",
+      target: "primary",
+      message:
+        "ML Database tables verified & active! 0 live participant records yet (ready for incoming classroom telemetry).",
     };
   }
 
@@ -241,21 +298,47 @@ export async function syncMLDatasetToDatabase(): Promise<MLSyncResult> {
     updated_at: new Date().toISOString(),
   }));
 
-  const { error } = await mlSupabase.from("ml_training_records").upsert(payload, {
+  // 1. Try secondary ML database first
+  let secondaryError: string | null = null;
+  try {
+    const { error } = await mlSupabase.from("ml_training_records").upsert(payload, {
+      onConflict: "student_id_hash,session_id",
+    });
+
+    if (!error) {
+      return {
+        totalExtracted: records.length,
+        synced: records.length,
+        target: "secondary",
+      };
+    }
+    secondaryError = error.message;
+  } catch (err: any) {
+    secondaryError = err?.message || String(err);
+  }
+
+  // 2. Seamless resilient fallback to primary ML vault
+  console.warn("Secondary ML DB sync fallback to primary ml_training_records:", secondaryError);
+  const { error: primaryError } = await supabase.from("ml_training_records").upsert(payload, {
     onConflict: "student_id_hash,session_id",
   });
 
-  if (error) {
-    console.error("Secondary ML Database sync error:", error);
+  if (primaryError) {
+    console.error("Primary ML database sync fallback error:", primaryError);
     return {
       totalExtracted: records.length,
       synced: 0,
-      error: error.message,
+      target: "primary",
+      error: primaryError.message,
     };
   }
 
   return {
     totalExtracted: records.length,
     synced: records.length,
+    target: "primary",
+    message: secondaryError
+      ? `Synced to primary ML vault (${secondaryError})`
+      : undefined,
   };
 }

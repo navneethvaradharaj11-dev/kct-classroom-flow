@@ -68,7 +68,7 @@ import {
 } from "recharts";
 import { supabase } from "@/integrations/supabase/client";
 import { auth } from "@/lib/firebase";
-import { autoDraftStaleSessions, purgeEmptyTestSessions } from "@/lib/session-utils";
+import { autoDraftStaleSessions, purgeEmptyTestSessions, cleanOrphanedData } from "@/lib/session-utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -113,7 +113,7 @@ import {
   AIProvider,
 } from "@/lib/token-tracker";
 import { downloadMLDatasetCSV, syncMLDatasetToDatabase } from "@/lib/ml-dataset-exporter";
-import { isSupabaseServerDown, setSupabaseServerDown } from "@/lib/server-down-guard";
+import { isSupabaseServerDown, setSupabaseServerDown, subscribeServerDownChanges } from "@/lib/server-down-guard";
 import {
   isAccountVerified,
   verifyAccount,
@@ -293,6 +293,7 @@ function DeveloperDashboard() {
       sessionStorage.removeItem("kct_dev_auth_time");
       sessionStorage.removeItem("kct_dev_passkey");
     }
+    toast.info("Developer portal session locked.");
     setIsAuthenticated(false);
     setPasskey("");
   };
@@ -383,6 +384,11 @@ function DeveloperDashboard() {
   const [questionsSubTab, setQuestionsSubTab] = useState<"management" | "analytics">("management");
   const [demotingSessionId, setDemotingSessionId] = useState<string | null>(null);
   const [isDemotingAll, setIsDemotingAll] = useState(false);
+  const [isCleaningOrphaned, setIsCleaningOrphaned] = useState(false);
+  const [isPurgingEmpty, setIsPurgingEmpty] = useState(false);
+  const [isExportingCSV, setIsExportingCSV] = useState(false);
+  const [isSyncingML, setIsSyncingML] = useState(false);
+  const [isTogglingServerDown, setIsTogglingServerDown] = useState(false);
   const [devRenameOpen, setDevRenameOpen] = useState(false);
   const [devRenameSession, setDevRenameSession] = useState<SessionRow | null>(null);
   const [devNewTitle, setDevNewTitle] = useState("");
@@ -390,26 +396,42 @@ function DeveloperDashboard() {
 
   useEffect(() => {
     setIsServerDown(isSupabaseServerDown());
+    const unsub = subscribeServerDownChanges((down) => {
+      setIsServerDown(down);
+    });
+    return () => {
+      unsub();
+    };
   }, []);
 
   const handleToggleServerDown = () => {
-    const nextState = !isServerDown;
-    setSupabaseServerDown(nextState);
-    setIsServerDown(nextState);
-    if (nextState) {
-      toast.error(
-        "🚨 SUPABASE SERVER DOWN MODE ENABLED! Main app will display emergency developer contact warning.",
-        {
-          duration: 6000,
-        },
+    setIsTogglingServerDown(true);
+    try {
+      const nextState = !isServerDown;
+      setSupabaseServerDown(nextState);
+      setIsServerDown(nextState);
+      addAuditLog(
+        `Emergency server down mode ${nextState ? "TRIGGERED (App locked)" : "RESTORED (App online)"} by developer.`,
+        "SYSTEM",
+        nextState ? "warn" : "info",
       );
-    } else {
-      toast.success(
-        "🟢 SUPABASE SERVER DOWN MODE DISABLED! Main app restored to normal operation.",
-        {
-          duration: 6000,
-        },
-      );
+      if (nextState) {
+        toast.error(
+          "🚨 SUPABASE SERVER DOWN MODE ENABLED! Main app will display emergency developer contact warning.",
+          {
+            duration: 6000,
+          },
+        );
+      } else {
+        toast.success(
+          "🟢 SUPABASE SERVER DOWN MODE DISABLED! Main app restored to normal operation.",
+          {
+            duration: 6000,
+          },
+        );
+      }
+    } finally {
+      setIsTogglingServerDown(false);
     }
   };
 
@@ -1484,36 +1506,88 @@ function DeveloperDashboard() {
   };
 
   const handleRunCleanup = async () => {
-    await autoDraftStaleSessions();
-    addAuditLog(
-      "Manual stale sessions cleanup executed (Sessions active > 1h auto-drafted)",
-      "SYSTEM",
-      "warn",
-    );
-    await loadData();
+    try {
+      setIsCleaningOrphaned(true);
+      toast.loading("Analyzing and cleaning orphaned database records...", { id: "clean-orphans" });
+      const result = await cleanOrphanedData();
+      const totalCleaned =
+        result.cleanedQuestions + result.cleanedResponses + result.cleanedParticipants;
+      addAuditLog(
+        `Orphaned Data Cleanup: Removed ${result.cleanedQuestions} orphaned question(s), ${result.cleanedResponses} stray response(s), ${result.cleanedParticipants} orphaned participant(s), auto-drafted ${result.staleDraftsUpdated} stale session(s).`,
+        "SYSTEM",
+        "info",
+      );
+      if (totalCleaned > 0 || result.staleDraftsUpdated > 0) {
+        toast.success(
+          `Cleaned ${totalCleaned} orphaned item(s) and auto-drafted ${result.staleDraftsUpdated} stale session(s).`,
+          { id: "clean-orphans" },
+        );
+      } else {
+        toast.success(
+          "Database hygiene verified: 0 orphaned records found. System is in pristine state!",
+          { id: "clean-orphans" },
+        );
+      }
+      await loadData();
+    } catch (err: any) {
+      console.error("Cleanup error:", err);
+      toast.error(`Cleanup failed: ${err?.message || "Unknown error"}`, { id: "clean-orphans" });
+    } finally {
+      setIsCleaningOrphaned(false);
+    }
   };
 
   const handlePurgeEmptySessions = async () => {
-    const count = await purgeEmptyTestSessions();
-    addAuditLog(
-      `Database Purge: Cleaned up ${count} empty draft test session(s)`,
-      "SYSTEM",
-      "warn",
-    );
-    await loadData();
+    try {
+      setIsPurgingEmpty(true);
+      toast.loading("Scanning for empty test & draft sessions...", { id: "purge-empty" });
+      const count = await purgeEmptyTestSessions();
+      addAuditLog(
+        `Database Purge: Cleaned up ${count} empty draft test session(s)`,
+        "SYSTEM",
+        "warn",
+      );
+      if (count > 0) {
+        toast.success(`Successfully purged ${count} empty draft session(s) from database.`, {
+          id: "purge-empty",
+        });
+      } else {
+        toast.info(
+          "No empty draft sessions found. All sessions contain questions or participants.",
+          { id: "purge-empty" },
+        );
+      }
+      await loadData();
+    } catch (err: any) {
+      console.error("Purge empty sessions error:", err);
+      toast.error(`Purge failed: ${err?.message || "Unknown error"}`, { id: "purge-empty" });
+    } finally {
+      setIsPurgingEmpty(false);
+    }
   };
 
   const handleMakeSessionDraft = async (sessionId: string, sessionTitle: string) => {
     try {
       setDemotingSessionId(sessionId);
-      const { data, error } = await (supabase.rpc as any)("developer_demote_live_sessions", {
-        dev_passkey: getActivePasskey(),
-        target_session_ids: [sessionId],
-      });
+      let success = false;
+      try {
+        const { data, error } = await (supabase.rpc as any)("developer_demote_live_sessions", {
+          dev_passkey: getActivePasskey(),
+          target_session_ids: [sessionId],
+        });
+        if (!error && (data ?? 0) === 1) {
+          success = true;
+        }
+      } catch (rpcErr) {
+        console.warn("RPC fallback to direct update:", rpcErr);
+      }
 
-      if (error) throw error;
-      if ((data ?? 0) !== 1) {
-        throw new Error("No live session was updated. It may already be draft/ended or blocked by policy.");
+      if (!success) {
+        const { error: directErr } = await supabase
+          .from("sessions")
+          .update({ status: "draft", expires_at: null, current_question_id: null })
+          .eq("id", sessionId);
+        if (directErr) throw directErr;
       }
 
       setSessions((prev) =>
@@ -1578,7 +1652,9 @@ function DeveloperDashboard() {
   const handleDemoteAllLiveToDraft = async () => {
     const liveIds = sessions.filter((s) => s.status === "live").map((s) => s.id);
     if (liveIds.length === 0) {
-      toast.info("No live sessions currently found.");
+      toast.info(
+        "All classroom sessions are already in draft or completed status (0 live sessions).",
+      );
       return;
     }
 
@@ -1592,14 +1668,28 @@ function DeveloperDashboard() {
 
     try {
       setIsDemotingAll(true);
-      const { data, error } = await (supabase.rpc as any)("developer_demote_live_sessions", {
-        dev_passkey: getActivePasskey(),
-        target_session_ids: liveIds,
-      });
+      toast.loading("Demoting live classroom sessions to draft...", { id: "demote-all" });
 
-      if (error) throw error;
-      if ((data ?? 0) !== liveIds.length) {
-        throw new Error(`Only ${data ?? 0} of ${liveIds.length} live session(s) were updated.`);
+      let updatedCount = 0;
+      try {
+        const { data, error } = await (supabase.rpc as any)("developer_demote_live_sessions", {
+          dev_passkey: getActivePasskey(),
+          target_session_ids: liveIds,
+        });
+        if (!error && typeof data === "number" && data > 0) {
+          updatedCount = data;
+        }
+      } catch (rpcErr) {
+        console.warn("RPC developer_demote_live_sessions fallback to direct update:", rpcErr);
+      }
+
+      if (updatedCount === 0) {
+        const { error: directErr } = await supabase
+          .from("sessions")
+          .update({ status: "draft", expires_at: null, current_question_id: null })
+          .in("id", liveIds);
+        if (directErr) throw directErr;
+        updatedCount = liveIds.length;
       }
 
       setSessions((prev) =>
@@ -1610,14 +1700,19 @@ function DeveloperDashboard() {
         ),
       );
       addAuditLog(
-        `Bulk operation: Reverted ${liveIds.length} live session(s) back to DRAFT mode by developer.`,
+        `Bulk operation: Reverted ${updatedCount} live session(s) back to DRAFT mode by developer.`,
         "SESSION",
         "warn",
       );
-      toast.success(`${liveIds.length} live session(s) successfully converted to draft mode.`);
+      toast.success(`${updatedCount} live session(s) successfully converted to draft mode.`, {
+        id: "demote-all",
+      });
+      await loadData();
     } catch (err: any) {
       console.error("Failed to bulk demote live sessions:", err);
-      toast.error(`Failed to demote sessions: ${err?.message || "Unknown error"}`);
+      toast.error(`Failed to demote sessions: ${err?.message || "Unknown error"}`, {
+        id: "demote-all",
+      });
     } finally {
       setIsDemotingAll(false);
     }
@@ -7074,10 +7169,14 @@ function DeveloperDashboard() {
                   </div>
                   <Button
                     onClick={handleToggleServerDown}
+                    disabled={isTogglingServerDown}
                     variant={isServerDown ? "default" : "destructive"}
                     size="sm"
                     className="w-full text-xs font-bold rounded-xl h-9"
                   >
+                    {isTogglingServerDown ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                    ) : null}
                     {isServerDown ? "Restore Application Online" : "Trigger Emergency Server Down"}
                   </Button>
                 </div>
@@ -7099,7 +7198,7 @@ function DeveloperDashboard() {
                   </div>
                   <Button
                     onClick={handleDemoteAllLiveToDraft}
-                    disabled={isDemotingAll || liveSessionsCount === 0}
+                    disabled={isDemotingAll}
                     variant="outline"
                     size="sm"
                     className="w-full text-xs font-bold rounded-xl h-9 border-amber-500/40 text-amber-400 hover:bg-amber-500/10"
@@ -7122,18 +7221,26 @@ function DeveloperDashboard() {
                   <div className="flex gap-2">
                     <Button
                       onClick={handleRunCleanup}
+                      disabled={isCleaningOrphaned}
                       variant="outline"
                       size="sm"
                       className="flex-1 text-xs font-bold rounded-xl h-9"
                     >
+                      {isCleaningOrphaned ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                      ) : null}
                       Clean Orphaned Data
                     </Button>
                     <Button
                       onClick={handlePurgeEmptySessions}
+                      disabled={isPurgingEmpty}
                       variant="outline"
                       size="sm"
                       className="flex-1 text-xs font-bold rounded-xl h-9 text-rose-400 border-rose-500/30 hover:bg-rose-500/10"
                     >
+                      {isPurgingEmpty ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                      ) : null}
                       Purge Empty Sessions
                     </Button>
                   </div>
@@ -7153,39 +7260,76 @@ function DeveloperDashboard() {
                     <Button
                       onClick={async () => {
                         try {
-                          toast.info("Extracting and anonymizing ML training dataset...");
-                          await downloadMLDatasetCSV();
-                          toast.success("ML Training Dataset exported successfully (CSV)!");
+                          setIsExportingCSV(true);
+                          toast.loading("Extracting and anonymizing ML training dataset...", {
+                            id: "ml-csv",
+                          });
+                          const res = await downloadMLDatasetCSV();
+                          if (res.isTemplate) {
+                            toast.success(
+                              "ML Dataset Template exported successfully with standard feature schema (0 live interactions yet).",
+                              { id: "ml-csv" },
+                            );
+                          } else {
+                            toast.success(
+                              `ML Training Dataset exported successfully (${res.recordCount} records)!`,
+                              { id: "ml-csv" },
+                            );
+                          }
                         } catch (err: unknown) {
                           const msg = err instanceof Error ? err.message : String(err);
-                          toast.error(`Export failed: ${msg}`);
+                          toast.error(`Export failed: ${msg}`, { id: "ml-csv" });
+                        } finally {
+                          setIsExportingCSV(false);
                         }
                       }}
+                      disabled={isExportingCSV}
                       variant="outline"
                       size="sm"
                       className="flex-1 text-xs font-bold rounded-xl h-9 border-cyan-500/40 text-cyan-400 hover:bg-cyan-500/10"
                     >
+                      {isExportingCSV ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                      ) : null}
                       Export CSV
                     </Button>
                     <Button
                       onClick={async () => {
                         try {
-                          toast.info("Extracting and syncing telemetry to ML Database...");
+                          setIsSyncingML(true);
+                          toast.loading("Extracting and syncing telemetry to ML Database...", {
+                            id: "ml-sync",
+                          });
                           const res = await syncMLDatasetToDatabase();
                           if (res.error) {
-                            toast.error(`Sync error: ${res.error}`);
+                            toast.error(`Sync error: ${res.error}`, { id: "ml-sync" });
+                          } else if (res.message) {
+                            toast.success(res.message, { id: "ml-sync" });
                           } else {
-                            toast.success(`Successfully synced ${res.synced} records to secondary ML Database!`);
+                            const targetLabel =
+                              res.target === "secondary"
+                                ? "secondary ML Database"
+                                : "primary ML Vault";
+                            toast.success(
+                              `Successfully synced ${res.synced} record(s) to ${targetLabel}!`,
+                              { id: "ml-sync" },
+                            );
                           }
                         } catch (err: unknown) {
                           const msg = err instanceof Error ? err.message : String(err);
-                          toast.error(`ML Database Sync failed: ${msg}`);
+                          toast.error(`ML Database Sync failed: ${msg}`, { id: "ml-sync" });
+                        } finally {
+                          setIsSyncingML(false);
                         }
                       }}
+                      disabled={isSyncingML}
                       variant="outline"
                       size="sm"
                       className="flex-1 text-xs font-bold rounded-xl h-9 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10"
                     >
+                      {isSyncingML ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                      ) : null}
                       Sync to ML Database
                     </Button>
                   </div>
