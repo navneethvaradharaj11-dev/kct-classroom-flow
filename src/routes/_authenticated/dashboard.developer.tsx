@@ -485,6 +485,21 @@ function DeveloperDashboard() {
     }
   };
 
+  const refreshAiKeyInventory = () => {
+    loadKeyUsage();
+    getAiKeyInventory()
+      .then((counts) => {
+        setAiKeyCounts(counts);
+        setAiKeyInventoryError(null);
+      })
+      .catch((err: unknown) => {
+        setAiKeyCounts({ groq: 0, gemini: 0, nvidia: 0, together: 0 });
+        setAiKeyInventoryError(
+          err instanceof Error ? err.message : "AI key diagnostics are unavailable.",
+        );
+      });
+  };
+
   useEffect(() => {
     loadKeyUsage();
   }, []);
@@ -3000,12 +3015,17 @@ function DeveloperDashboard() {
                                 <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
                               </linearGradient>
                             </defs>
-                            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border)/0.4)" vertical={false} />
-                            <XAxis dataKey="label" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} />
+                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" vertical={false} />
+                            <XAxis
+                              dataKey="label"
+                              stroke="#64748B"
+                              tick={{ fill: "#FFFFFF", fontSize: 11, fontWeight: 600 }}
+                              tickLine={false}
+                            />
                             <YAxis
                               yAxisId="left"
-                              stroke="hsl(var(--muted-foreground))"
-                              fontSize={11}
+                              stroke="#64748B"
+                              tick={{ fill: "#FFFFFF", fontSize: 11, fontWeight: 600 }}
                               tickLine={false}
                               allowDecimals={false}
                             />
@@ -3013,7 +3033,7 @@ function DeveloperDashboard() {
                               yAxisId="right"
                               orientation="right"
                               stroke="#06b6d4"
-                              fontSize={11}
+                              tick={{ fill: "#22d3ee", fontSize: 11, fontWeight: 600 }}
                               tickLine={false}
                               allowDecimals={false}
                             />
@@ -5635,17 +5655,17 @@ function DeveloperDashboard() {
                 <div>
                   <h3 className="text-base font-extrabold text-foreground flex items-center gap-2">
                     <Key className="h-5 w-5 text-amber-400" /> AI Keys Diagnostic Suite: Groq API
-                    Key Telemetry
+                    Key Telemetry ({aiKeyCounts.groq} Keys)
                   </h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    View real-time diagnostic health, rate limit checks, and usage metrics for the
+                    View real-time diagnostic health, rate limit checks, and usage metrics for the{" "}
                     {aiKeyCounts.groq} Groq key slot(s) configured in server environment variables.
                   </p>
                 </div>
 
                 <div className="flex items-center gap-3">
                   <Button
-                    onClick={loadKeyUsage}
+                    onClick={refreshAiKeyInventory}
                     variant="outline"
                     size="sm"
                     className="gap-2 text-xs border-border"
@@ -5664,7 +5684,7 @@ function DeveloperDashboard() {
                     ) : (
                       <Sparkles className="h-3.5 w-3.5" />
                     )}
-                    {testingAllKeys ? "Testing..." : "Test All Keys"}
+                    {testingAllKeys ? "Testing..." : `Test All ${aiKeyCounts.groq} Keys`}
                   </Button>
                 </div>
               </div>
@@ -5863,7 +5883,7 @@ function DeveloperDashboard() {
 
                 <div className="flex items-center gap-3">
                   <Button
-                    onClick={loadKeyUsage}
+                    onClick={refreshAiKeyInventory}
                     variant="outline"
                     size="sm"
                     className="gap-2 text-xs border-border"
@@ -6055,7 +6075,7 @@ function DeveloperDashboard() {
 
                 <div className="flex items-center gap-3">
                   <Button
-                    onClick={loadKeyUsage}
+                    onClick={refreshAiKeyInventory}
                     variant="outline"
                     size="sm"
                     className="gap-2 text-xs border-border"
@@ -6247,7 +6267,7 @@ function DeveloperDashboard() {
 
                 <div className="flex items-center gap-3">
                   <Button
-                    onClick={loadKeyUsage}
+                    onClick={refreshAiKeyInventory}
                     variant="outline"
                     size="sm"
                     className="gap-2 text-xs border-border"
@@ -6721,8 +6741,8 @@ function DeveloperDashboard() {
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={tokenPromptVsCompletionData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                        <XAxis dataKey="provider" tick={{ fill: "currentColor", fontSize: 11 }} />
-                        <YAxis tick={{ fill: "currentColor", fontSize: 10 }} />
+                        <XAxis dataKey="provider" tick={{ fill: "#FFFFFF", fontSize: 11, fontWeight: 600 }} stroke="#64748B" />
+                        <YAxis tick={{ fill: "#FFFFFF", fontSize: 10, fontWeight: 600 }} stroke="#64748B" />
                         <RechartsTooltip
                           contentStyle={{
                             backgroundColor: "hsl(var(--card))",

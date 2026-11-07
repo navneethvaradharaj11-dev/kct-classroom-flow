@@ -37,14 +37,24 @@ async function runAiHandler<T>(name: HandlerName, data: unknown): Promise<T> {
     import("./ai-handlers.server"),
   ]);
   try {
-    const handler = handlers[name] as (auth: string | undefined, input: unknown) => Promise<T>;
-    return await handler(getRequestHeader("authorization"), data);
+    const handler = handlers[name] as (
+      auth: string | undefined,
+      input: unknown,
+      deps?: unknown,
+      devPasskey?: string | null,
+    ) => Promise<T>;
+    return await handler(
+      getRequestHeader("authorization"),
+      data,
+      undefined,
+      getRequestHeader("x-dev-passkey"),
+    );
   } catch (err) {
     if (err instanceof handlers.AiRequestError) {
       setResponseStatus(err.status);
       throw new Error(err.message);
     }
-    console.error(`[AI] ${name} failed unexpectedly`);
+    console.error(`[AI] ${name} failed unexpectedly:`, err);
     setResponseStatus(500);
     throw new Error("AI request failed.");
   }

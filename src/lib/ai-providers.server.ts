@@ -97,7 +97,14 @@ export function parseKeyList(raw: string | undefined): string[] {
 }
 
 export function getProviderKeys(env: EnvSource, provider: ProviderId): string[] {
-  return parseKeyList(env[PROVIDER_DEFINITIONS[provider].keysEnv]);
+  const def = PROVIDER_DEFINITIONS[provider];
+  const pluralEnv = def.keysEnv;
+  const singularEnv = pluralEnv.replace(/S$/, "");
+  const raw =
+    env[pluralEnv] ||
+    env[singularEnv] ||
+    (provider === "gemini" ? env.GOOGLE_API_KEY : undefined);
+  return parseKeyList(raw);
 }
 
 export function resolveProviderOrder(env: EnvSource): ProviderId[] {

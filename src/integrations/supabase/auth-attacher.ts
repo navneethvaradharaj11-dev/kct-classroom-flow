@@ -7,8 +7,22 @@ export const attachSupabaseAuth = createMiddleware({ type: "function" }).client(
     try {
       const { auth } = await import("@/lib/firebase");
       const token = await auth.currentUser?.getIdToken();
+      let devPasskey: string | null = null;
+      if (typeof window !== "undefined") {
+        try {
+          devPasskey =
+            sessionStorage.getItem("kct_dev_passkey") ||
+            localStorage.getItem("kct_dev_passkey") ||
+            null;
+        } catch {
+          devPasskey = null;
+        }
+      }
       return next({
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(devPasskey ? { "x-dev-passkey": devPasskey } : {}),
+        },
       });
     } catch (e) {
       console.error("[auth-attacher] Failed to retrieve Firebase ID Token:", e);
