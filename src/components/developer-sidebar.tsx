@@ -38,7 +38,6 @@ export type AdminSection =
   | "questions"
   | "submissions"
   | "security"
-  | "health"
   | "contact_messages"
   | "settings";
 
@@ -128,7 +127,6 @@ const navGroups: { group: string; items: NavGroupItem[] }[] = [
         icon: Shield,
         badge: (c) => (c?.failedAttempts && c.failedAttempts > 0 ? { text: `${c.failedAttempts}`, variant: "rose" } : null),
       },
-      { id: "health", label: "System Health", icon: Zap },
     ],
   },
   {
