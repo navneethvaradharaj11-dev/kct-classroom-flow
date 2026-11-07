@@ -3,7 +3,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ContactUsModal } from "@/components/contact-us-modal";
 import { FeedbackModal } from "@/components/feedback-modal";
-import { LayoutDashboard, Presentation, BarChart3, User } from "lucide-react";
+import { BarChart3, LayoutDashboard, Mail, Presentation, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -51,6 +51,16 @@ function DashboardLayout() {
           </span>
         </div>
         <div className="flex items-center gap-1">
+          <ContactUsModal>
+            <button
+              type="button"
+              className="p-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground rounded-lg transition-colors cursor-pointer"
+              title="Contact Us"
+              aria-label="Contact Us"
+            >
+              <Mail className="h-4 w-4" />
+            </button>
+          </ContactUsModal>
           <ThemeToggle variant="ghost" size="sm" />
         </div>
       </header>
