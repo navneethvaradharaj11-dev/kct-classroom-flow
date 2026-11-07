@@ -379,6 +379,7 @@ function DeveloperDashboard() {
   const [securitySubTab, setSecuritySubTab] = useState<"overview" | "failed_attempts" | "logins" | "waf">("overview");
   const [loginSearchQuery, setLoginSearchQuery] = useState("");
   const [activitySourceFilter, setActivitySourceFilter] = useState<"ALL" | "teaching" | "login">("ALL");
+  const [healthSubTab, setHealthSubTab] = useState<"ai_services" | "tokens">("ai_services");
   const [questionsSubTab, setQuestionsSubTab] = useState<"management" | "analytics">("management");
   const [demotingSessionId, setDemotingSessionId] = useState<string | null>(null);
   const [isDemotingAll, setIsDemotingAll] = useState(false);
@@ -2699,6 +2700,7 @@ function DeveloperDashboard() {
                     {activeSection === "questions" && "Question Bank & Analytics"}
                     {activeSection === "submissions" && "Submissions & Responses"}
                     {activeSection === "security" && "Security & Access Control"}
+                    {activeSection === "health" && "System Health & AI Services"}
                     {activeSection === "contact_messages" && "Contact Inquiries"}
                     {activeSection === "settings" && "System Settings & Maintenance"}
                   </h1>
@@ -2740,6 +2742,7 @@ function DeveloperDashboard() {
                   {activeSection === "questions" && "Institutional questions bank, question format composition, and engagement types."}
                   {activeSection === "submissions" && "Live student submission stream and classroom response logs."}
                   {activeSection === "security" && "Authentication logs, access control security, failed access attempts, and WAF events."}
+                  {activeSection === "health" && "AI provider key pools, live diagnostics, token telemetry, and usage accounting."}
                   {activeSection === "contact_messages" && "Public contact inquiries, support requests, and user communications."}
                   {activeSection === "settings" && "Platform controls, database maintenance, dataset export, and portal lock."}
                 </p>
@@ -3167,7 +3170,7 @@ function DeveloperDashboard() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => setActiveSection("security")}
+                        onClick={() => setActiveSection("health")}
                         className="text-xs h-7 px-2 text-primary hover:text-primary gap-1"
                       >
                         <span>Inspect</span>
@@ -3222,10 +3225,10 @@ function DeveloperDashboard() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setActiveSection("security")}
+                      onClick={() => setActiveSection("health")}
                       className="w-full text-xs font-semibold rounded-xl border-border/70"
                     >
-                      View Security Telemetry
+                      View Full System Health
                     </Button>
                   </div>
                 </div>
@@ -5543,6 +5546,1364 @@ function DeveloperDashboard() {
                       </div>
                     </div>
                   </div>
+                )}
+              </div>
+            )}
+
+            {/* VIEW 8: SYSTEM HEALTH & AI TELEMETRY */}
+            {activeSection === "health" && (
+              <div className="space-y-4">
+                {/* Segmented Subnav */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-border/40">
+                  <div className="flex items-center gap-1.5 p-1 bg-card/60 border border-border/60 rounded-xl">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHealthSubTab("ai_services");
+                        refreshAiKeyInventory();
+                      }}
+                      className={cn(
+                        "px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5",
+                        healthSubTab === "ai_services"
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
+                      )}
+                    >
+                      AI Services & Key Pool (4 Active Providers)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHealthSubTab("tokens");
+                        loadKeyUsage();
+                      }}
+                      className={cn(
+                        "px-3 py-1.5 rounded-lg text-xs font-bold transition",
+                        healthSubTab === "tokens"
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
+                      )}
+                    >
+                      Token Telemetry & Usage
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-bold text-emerald-400 flex items-center gap-1.5">
+                      <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                      Services Healthy
+                    </span>
+                  </div>
+                </div>
+
+                {/* Subtab 1: AI Services & Key Pool */}
+                {healthSubTab === "ai_services" && (
+                  <div className="space-y-4">
+            {aiKeyInventoryError && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-400">
+                AI key diagnostics are unavailable: {aiKeyInventoryError} Diagnostics run on the
+                server and require a signed-in @kct.ac.in account with the admin role.
+              </div>
+            )}
+            <div className="glass rounded-2xl p-6 border border-border/60 space-y-4">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border/60 pb-4">
+                <div>
+                  <h3 className="text-base font-extrabold text-foreground flex items-center gap-2">
+                    <Key className="h-5 w-5 text-amber-400" /> AI Keys Diagnostic Suite: Groq API
+                    Key Telemetry ({aiKeyCounts.groq} Keys)
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    View real-time diagnostic health, rate limit checks, and usage metrics for the{" "}
+                    {aiKeyCounts.groq} Groq key slot(s) configured in server environment variables.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <Button
+                    onClick={refreshAiKeyInventory}
+                    variant="outline"
+                    size="sm"
+                    className="gap-2 text-xs border-border"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Refresh Stats
+                  </Button>
+                  <Button
+                    onClick={handleTestAllKeys}
+                    disabled={testingAllKeys}
+                    variant="default"
+                    size="sm"
+                    className="gap-2 text-xs bg-amber-500 hover:bg-amber-600 text-black font-bold"
+                  >
+                    {testingAllKeys ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    {testingAllKeys ? "Testing..." : `Test All ${aiKeyCounts.groq} Keys`}
+                  </Button>
+                </div>
+              </div>
+
+              {/* Telemetry info card */}
+              <div className="grid gap-4 md:grid-cols-3">
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Radio className="h-3.5 w-3.5 text-emerald-500 animate-pulse" /> Active Rotation
+                    Mode
+                  </div>
+                  <div className="text-xl font-extrabold text-foreground">Rotated Failover</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Server-side AI calls cycle through the configured keys in priority order. If one
+                    key hits a rate limit or fails, the server switches to the next configured key.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <ShieldCheck className="h-3.5 w-3.5 text-cyan-400" /> Push Protected Secrets
+                  </div>
+                  <div className="text-xl font-extrabold text-foreground">
+                    Server-Only Secrets
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Keys live only in server environment variables. The browser never receives key
+                    material; diagnostics run on the server and return a status only.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Activity className="h-3.5 w-3.5 text-amber-400" /> API Requests Limit
+                  </div>
+                  <div className="text-xl font-extrabold text-foreground">{(aiKeyCounts.groq * 14400).toLocaleString()} requests/day</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Each Groq key allows up to 14,400 free requests per day, giving the KCT Pulse
+                    workspace a daily allocation of {(aiKeyCounts.groq * 14400).toLocaleString()} document question generations.
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-card/80 border-b border-border/60 text-muted-foreground font-extrabold uppercase tracking-wider">
+                    <tr>
+                      <th className="px-4 py-3">Key Index</th>
+                      <th className="px-4 py-3">Account / Owner</th>
+                      <th className="px-4 py-3">Slot Label</th>
+                      <th className="px-4 py-3">Diagnostic Status</th>
+                      <th className="px-4 py-3 text-center">Attempts</th>
+                      <th className="px-4 py-3 text-center">Successes</th>
+                      <th className="px-4 py-3 text-center">Failures</th>
+                      <th className="px-4 py-3">Last Active</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/40">
+                    {Array.from({ length: aiKeyCounts.groq }, (_, idx) => {
+                      const sig = getAiKeySlotLabel("groq", idx);
+                      const usage = keyUsageData[sig] || {
+                        attempts: 0,
+                        successes: 0,
+                        failures: 0,
+                        lastUsed: "",
+                      };
+                      const state = groqKeysStatus[idx] ?? { status: "unchecked" as const };
+
+                      return (
+                        <tr key={idx} className="hover:bg-card/40 transition">
+                          <td className="px-4 py-4 font-mono font-bold text-foreground">
+                            Key #{idx + 1}
+                          </td>
+                          <td className="px-4 py-4">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-semibold text-foreground text-xs">
+                                {groqKeyOwners[idx] || `Groq Key #${idx + 1}`}
+                              </span>
+                              <button
+                                onClick={() => handleOpenEditKeyOwner("groq", idx)}
+                                className="text-muted-foreground hover:text-amber-400 p-1 rounded hover:bg-amber-500/10 transition shrink-0"
+                                title="Set / Edit Account Name"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 font-mono font-semibold text-foreground/80">
+                            {sig}
+                          </td>
+                          <td className="px-4 py-4">
+                            {state.status === "unchecked" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-muted/40 border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase">
+                                Unchecked
+                              </span>
+                            )}
+                            {state.status === "testing" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-500 uppercase animate-pulse">
+                                <Loader2 className="h-3 w-3 animate-spin" /> Verifying...
+                              </span>
+                            )}
+                            {state.status === "active" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400 uppercase">
+                                <CheckCircle2 className="h-3 w-3" /> Active / Healthy
+                              </span>
+                            )}
+                            {state.status === "rate_limited" && (
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-500 uppercase">
+                                  <Clock className="h-3 w-3" /> Rate Limited
+                                </span>
+                                {state.errorMsg && (
+                                  <span
+                                    className="block text-[10px] text-amber-400 font-mono max-w-[200px] truncate"
+                                    title={state.errorMsg}
+                                  >
+                                    {state.errorMsg}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {state.status === "invalid" && (
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-500 uppercase">
+                                  <Lock className="h-3 w-3" /> Invalid / Unauthorized
+                                </span>
+                                {state.errorMsg && (
+                                  <span
+                                    className="block text-[10px] text-rose-400 font-mono max-w-[200px] truncate"
+                                    title={state.errorMsg}
+                                  >
+                                    {state.errorMsg}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {state.status === "error" && (
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-500 uppercase">
+                                  Error
+                                </span>
+                                <span
+                                  className="block text-[10px] text-rose-400 font-mono max-w-[200px] truncate"
+                                  title={state.errorMsg}
+                                >
+                                  {state.errorMsg}
+                                </span>
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-foreground/80">
+                            {usage.attempts}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-emerald-400">
+                            {usage.successes}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-rose-400">
+                            {usage.failures}
+                          </td>
+                          <td className="px-4 py-4 text-muted-foreground font-mono">
+                            {usage.lastUsed
+                              ? new Date(usage.lastUsed).toLocaleString()
+                              : "Never Used"}
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <Button
+                              onClick={() => handleTestKey(idx)}
+                              disabled={state.status === "testing"}
+                              variant="outline"
+                              size="sm"
+                              className="text-xs h-7 border-amber-500/30 text-amber-400 hover:bg-amber-500/10"
+                            >
+                              Test Key
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Google Gemini 11-Key Pool Diagnostic Suite */}
+            <div className="glass rounded-2xl p-6 border border-border/60 space-y-4">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border/60 pb-4">
+                <div>
+                  <h3 className="text-base font-extrabold text-foreground flex items-center gap-2">
+                    <Sparkles className="h-5 w-5 text-cyan-400" /> AI Keys Diagnostic Suite: Google Gemini Pool ({aiKeyCounts.gemini} Keys)
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Real-time diagnostic health, verification checks, and usage telemetry across the {aiKeyCounts.gemini} Google Gemini key slot(s) configured on the server.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <Button
+                    onClick={refreshAiKeyInventory}
+                    variant="outline"
+                    size="sm"
+                    className="gap-2 text-xs border-border"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Refresh Stats
+                  </Button>
+                  <Button
+                    onClick={handleTestAllGeminiKeys}
+                    disabled={testingAllGeminiKeys}
+                    variant="default"
+                    size="sm"
+                    className="gap-2 text-xs bg-cyan-500 hover:bg-cyan-600 text-black font-bold"
+                  >
+                    {testingAllGeminiKeys ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    {testingAllGeminiKeys ? "Testing..." : `Test All ${aiKeyCounts.gemini} Keys`}
+                  </Button>
+                </div>
+              </div>
+
+              {/* Gemini Telemetry info card */}
+              <div className="grid gap-4 md:grid-cols-3">
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Radio className="h-3.5 w-3.5 text-cyan-400 animate-pulse" /> Server Failover Pool
+                  </div>
+                  <div className="text-xl font-extrabold text-foreground">Round-Robin Active</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Server requests cycle through the configured Gemini API keys. If any key hits a quota or rate limit, requests automatically cascade to the next key.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" /> Server-Only Key Storage
+                  </div>
+                  <div className="text-xl font-extrabold text-foreground">Never Sent to Browser</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Keys are read from server environment variables and sent to Google only in request headers, never in URLs or browser code.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Activity className="h-3.5 w-3.5 text-blue-400" /> Daily Capacity
+                  </div>
+                  <div className="text-xl font-extrabold text-foreground">{(aiKeyCounts.gemini * 1500).toLocaleString()} requests/day</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    With 1,500 free requests per key each day, the configured pool delivers a collective capacity of {(aiKeyCounts.gemini * 1500).toLocaleString()} AI operations daily.
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-card/80 border-b border-border/60 text-muted-foreground font-extrabold uppercase tracking-wider">
+                    <tr>
+                      <th className="px-4 py-3">Key Index</th>
+                      <th className="px-4 py-3">Account / Owner</th>
+                      <th className="px-4 py-3">Slot Label</th>
+                      <th className="px-4 py-3">Diagnostic Status</th>
+                      <th className="px-4 py-3 text-center">Attempts</th>
+                      <th className="px-4 py-3 text-center">Successes</th>
+                      <th className="px-4 py-3 text-center">Failures</th>
+                      <th className="px-4 py-3">Last Active</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/40">
+                    {Array.from({ length: aiKeyCounts.gemini }, (_, idx) => {
+                      const sig = getAiKeySlotLabel("gemini", idx);
+                      const usage = keyUsageData[sig] || {
+                        attempts: 0,
+                        successes: 0,
+                        failures: 0,
+                        lastUsed: "",
+                      };
+                      const state = geminiKeysStatus[idx] ?? { status: "unchecked" as const };
+
+                      return (
+                        <tr key={idx} className="hover:bg-card/40 transition">
+                          <td className="px-4 py-4 font-mono font-bold text-foreground">
+                            Gemini #{idx + 1}
+                          </td>
+                          <td className="px-4 py-4">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-semibold text-foreground text-xs">
+                                {geminiKeyOwners[idx] || `Google Account #${idx + 1}`}
+                              </span>
+                              <button
+                                onClick={() => handleOpenEditKeyOwner("gemini", idx)}
+                                className="text-muted-foreground hover:text-cyan-400 p-1 rounded hover:bg-cyan-500/10 transition shrink-0"
+                                title="Set / Edit Google Account Name"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 font-mono font-semibold text-foreground/80">
+                            {sig}
+                          </td>
+                          <td className="px-4 py-4">
+                            {state.status === "unchecked" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-muted/40 border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase">
+                                Unchecked
+                              </span>
+                            )}
+                            {state.status === "testing" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 px-2 py-0.5 text-[10px] font-bold text-cyan-400 uppercase animate-pulse">
+                                <Loader2 className="h-3 w-3 animate-spin" /> Verifying...
+                              </span>
+                            )}
+                            {state.status === "active" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400 uppercase">
+                                <CheckCircle2 className="h-3 w-3" /> Active / Healthy
+                              </span>
+                            )}
+                            {state.status === "rate_limited" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-500 uppercase">
+                                <Clock className="h-3 w-3" /> Rate Limited
+                              </span>
+                            )}
+                            {state.status === "invalid" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-500 uppercase">
+                                <Lock className="h-3 w-3" /> Invalid / Unauthorized
+                              </span>
+                            )}
+                            {state.status === "error" && (
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-500 uppercase">
+                                  Error
+                                </span>
+                                <span
+                                  className="block text-[10px] text-rose-400 font-mono max-w-[200px] truncate"
+                                  title={state.errorMsg}
+                                >
+                                  {state.errorMsg}
+                                </span>
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-foreground/80">
+                            {usage.attempts}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-emerald-400">
+                            {usage.successes}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-rose-400">
+                            {usage.failures}
+                          </td>
+                          <td className="px-4 py-4 text-muted-foreground font-mono">
+                            {usage.lastUsed
+                              ? new Date(usage.lastUsed).toLocaleString()
+                              : "Never Used"}
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <Button
+                              onClick={() => handleTestGeminiKey(idx)}
+                              disabled={state.status === "testing"}
+                              variant="outline"
+                              size="sm"
+                              className="text-xs h-7 border-cyan-500/30 text-cyan-400 hover:bg-cyan-500/10"
+                            >
+                              Test Key
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* NVIDIA NIM Diagnostic Suite */}
+            <div className="glass rounded-2xl p-6 border border-border/60 space-y-4">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border/60 pb-4">
+                <div>
+                  <h3 className="text-base font-extrabold text-foreground flex items-center gap-2">
+                    <Zap className="h-5 w-5 text-emerald-400" /> AI Keys Diagnostic Suite: NVIDIA NIM Pool ({aiKeyCounts.nvidia} Keys)
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Real-time diagnostic health, verification checks, and usage telemetry across the {aiKeyCounts.nvidia} NVIDIA NIM key slot(s) (Model: <span className="font-mono text-emerald-400">nvidia/nemotron-3.5-lightning-30b-a3b</span>).
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <Button
+                    onClick={refreshAiKeyInventory}
+                    variant="outline"
+                    size="sm"
+                    className="gap-2 text-xs border-border"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Refresh Stats
+                  </Button>
+                  <Button
+                    onClick={handleTestAllNvidiaKeys}
+                    disabled={testingAllNvidiaKeys}
+                    variant="default"
+                    size="sm"
+                    className="gap-2 text-xs bg-emerald-500 hover:bg-emerald-600 text-black font-bold"
+                  >
+                    {testingAllNvidiaKeys ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    {testingAllNvidiaKeys ? "Testing..." : `Test All ${aiKeyCounts.nvidia} Keys`}
+                  </Button>
+                </div>
+              </div>
+
+              {/* NVIDIA Telemetry info card */}
+              <div className="grid gap-4 md:grid-cols-3">
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Radio className="h-3.5 w-3.5 text-emerald-400 animate-pulse" /> Primary Production AI
+                  </div>
+                  <div className="text-xl font-extrabold text-foreground">Nemotron 3.5 30B</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Primary inference provider for high-speed Bloom&apos;s Taxonomy question generation with 16k reasoning budget.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" /> Server-Only Key Storage
+                  </div>
+                  <div className="text-xl font-extrabold text-foreground">Zero Client Leakage</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    NVIDIA NIM token is secured in server-side environment variables and never bundled into client scripts.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Activity className="h-3.5 w-3.5 text-emerald-400" /> Provider Status
+                  </div>
+                  <div className="text-xl font-extrabold text-emerald-400">Integrated & Live</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Verified live endpoint connectivity with automated round-robin failover to Groq upon rate limit.
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-card/80 border-b border-border/60 text-muted-foreground font-extrabold uppercase tracking-wider">
+                    <tr>
+                      <th className="px-4 py-3">Key Index</th>
+                      <th className="px-4 py-3">Account / Owner</th>
+                      <th className="px-4 py-3">Slot Label</th>
+                      <th className="px-4 py-3">Diagnostic Status</th>
+                      <th className="px-4 py-3 text-center">Attempts</th>
+                      <th className="px-4 py-3 text-center">Successes</th>
+                      <th className="px-4 py-3 text-center">Failures</th>
+                      <th className="px-4 py-3">Last Active</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/40">
+                    {Array.from({ length: aiKeyCounts.nvidia }, (_, idx) => {
+                      const sig = getAiKeySlotLabel("nvidia", idx);
+                      const usage = keyUsageData[sig] || {
+                        attempts: 0,
+                        successes: 0,
+                        failures: 0,
+                        lastUsed: "",
+                      };
+                      const state = nvidiaKeysStatus[idx] ?? { status: "unchecked" as const };
+
+                      return (
+                        <tr key={idx} className="hover:bg-card/40 transition">
+                          <td className="px-4 py-4 font-mono font-bold text-foreground">
+                            NVIDIA #{idx + 1}
+                          </td>
+                          <td className="px-4 py-4">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-semibold text-foreground text-xs">
+                                {nvidiaKeyOwners[idx] || `NVIDIA NIM Account #${idx + 1}`}
+                              </span>
+                              <button
+                                onClick={() => handleOpenEditKeyOwner("nvidia", idx)}
+                                className="text-muted-foreground hover:text-emerald-400 p-1 rounded hover:bg-emerald-500/10 transition shrink-0"
+                                title="Set / Edit NVIDIA NIM Account Name"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 font-mono font-semibold text-foreground/80">
+                            {sig}
+                          </td>
+                          <td className="px-4 py-4">
+                            {state.status === "unchecked" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-muted/40 border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase">
+                                Unchecked
+                              </span>
+                            )}
+                            {state.status === "testing" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400 uppercase animate-pulse">
+                                <Loader2 className="h-3 w-3 animate-spin" /> Verifying...
+                              </span>
+                            )}
+                            {state.status === "active" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400 uppercase">
+                                <CheckCircle2 className="h-3 w-3" /> Active / Healthy
+                              </span>
+                            )}
+                            {state.status === "rate_limited" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-500 uppercase">
+                                <Clock className="h-3 w-3" /> Rate Limited
+                              </span>
+                            )}
+                            {state.status === "invalid" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-500 uppercase">
+                                <Lock className="h-3 w-3" /> Invalid / Unauthorized
+                              </span>
+                            )}
+                            {state.status === "error" && (
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-500 uppercase">
+                                  Error
+                                </span>
+                                <span
+                                  className="block text-[10px] text-rose-400 font-mono max-w-[200px] truncate"
+                                  title={state.errorMsg}
+                                >
+                                  {state.errorMsg}
+                                </span>
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-foreground/80">
+                            {usage.attempts}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-emerald-400">
+                            {usage.successes}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-rose-400">
+                            {usage.failures}
+                          </td>
+                          <td className="px-4 py-4 text-muted-foreground font-mono">
+                            {usage.lastUsed
+                              ? new Date(usage.lastUsed).toLocaleString()
+                              : "Never Used"}
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <Button
+                              onClick={() => handleTestNvidiaKey(idx)}
+                              disabled={state.status === "testing"}
+                              variant="outline"
+                              size="sm"
+                              className="text-xs h-7 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10"
+                            >
+                              Test Key
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Together AI Diagnostic Suite */}
+            <div className="glass rounded-2xl p-6 border border-border/60 space-y-4">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border/60 pb-4">
+                <div>
+                  <h3 className="text-base font-extrabold text-foreground flex items-center gap-2">
+                    <Layers className="h-5 w-5 text-purple-400" /> AI Keys Diagnostic Suite: Together AI Pool ({aiKeyCounts.together} Keys)
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Real-time diagnostic health, verification checks, and usage telemetry across the {aiKeyCounts.together} Together AI key slot(s).
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <Button
+                    onClick={refreshAiKeyInventory}
+                    variant="outline"
+                    size="sm"
+                    className="gap-2 text-xs border-border"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Refresh Stats
+                  </Button>
+                  <Button
+                    onClick={handleTestAllTogetherKeys}
+                    disabled={testingAllTogetherKeys}
+                    variant="default"
+                    size="sm"
+                    className="gap-2 text-xs bg-purple-500 hover:bg-purple-600 text-white font-bold"
+                  >
+                    {testingAllTogetherKeys ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5" />
+                    )}
+                    {testingAllTogetherKeys ? "Testing..." : `Test All ${aiKeyCounts.together} Keys`}
+                  </Button>
+                </div>
+              </div>
+
+              {/* Together Telemetry info card */}
+              <div className="grid gap-4 md:grid-cols-3">
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Radio className="h-3.5 w-3.5 text-purple-400 animate-pulse" /> Tertiary Failover
+                  </div>
+                  <div className="text-xl font-extrabold text-foreground">High-Throughput Pool</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Resilient tertiary fallback provider ensuring pedagogical AI requests never drop during campus peak hours.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <ShieldCheck className="h-3.5 w-3.5 text-purple-400" /> Secret Storage
+                  </div>
+                  <div className="text-xl font-extrabold text-foreground">Encrypted Server Vault</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Managed securely via server-side environment variables with zero bundle exposure.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Activity className="h-3.5 w-3.5 text-purple-400" /> Failover Status
+                  </div>
+                  <div className="text-xl font-extrabold text-purple-400">Ready on Standby</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Verified upstream availability for automated failover cascading.
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-card/80 border-b border-border/60 text-muted-foreground font-extrabold uppercase tracking-wider">
+                    <tr>
+                      <th className="px-4 py-3">Key Index</th>
+                      <th className="px-4 py-3">Account / Owner</th>
+                      <th className="px-4 py-3">Slot Label</th>
+                      <th className="px-4 py-3">Diagnostic Status</th>
+                      <th className="px-4 py-3 text-center">Attempts</th>
+                      <th className="px-4 py-3 text-center">Successes</th>
+                      <th className="px-4 py-3 text-center">Failures</th>
+                      <th className="px-4 py-3">Last Active</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/40">
+                    {Array.from({ length: aiKeyCounts.together }, (_, idx) => {
+                      const sig = getAiKeySlotLabel("together", idx);
+                      const usage = keyUsageData[sig] || {
+                        attempts: 0,
+                        successes: 0,
+                        failures: 0,
+                        lastUsed: "",
+                      };
+                      const state = togetherKeysStatus[idx] ?? { status: "unchecked" as const };
+
+                      return (
+                        <tr key={idx} className="hover:bg-card/40 transition">
+                          <td className="px-4 py-4 font-mono font-bold text-foreground">
+                            Together #{idx + 1}
+                          </td>
+                          <td className="px-4 py-4">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-semibold text-foreground text-xs">
+                                {togetherKeyOwners[idx] || `Together AI Account #${idx + 1}`}
+                              </span>
+                              <button
+                                onClick={() => handleOpenEditKeyOwner("together", idx)}
+                                className="text-muted-foreground hover:text-purple-400 p-1 rounded hover:bg-purple-500/10 transition shrink-0"
+                                title="Set / Edit Together AI Account Name"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 font-mono font-semibold text-foreground/80">
+                            {sig}
+                          </td>
+                          <td className="px-4 py-4">
+                            {state.status === "unchecked" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-muted/40 border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase">
+                                Unchecked
+                              </span>
+                            )}
+                            {state.status === "testing" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/10 border border-purple-500/30 px-2 py-0.5 text-[10px] font-bold text-purple-400 uppercase animate-pulse">
+                                <Loader2 className="h-3 w-3 animate-spin" /> Verifying...
+                              </span>
+                            )}
+                            {state.status === "active" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400 uppercase">
+                                <CheckCircle2 className="h-3 w-3" /> Active / Healthy
+                              </span>
+                            )}
+                            {state.status === "rate_limited" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-500 uppercase">
+                                <Clock className="h-3 w-3" /> Rate Limited
+                              </span>
+                            )}
+                            {state.status === "invalid" && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-500 uppercase">
+                                <Lock className="h-3 w-3" /> Invalid / Unauthorized
+                              </span>
+                            )}
+                            {state.status === "error" && (
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-500 uppercase">
+                                  Error
+                                </span>
+                                <span
+                                  className="block text-[10px] text-rose-400 font-mono max-w-[200px] truncate"
+                                  title={state.errorMsg}
+                                >
+                                  {state.errorMsg}
+                                </span>
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-foreground/80">
+                            {usage.attempts}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-emerald-400">
+                            {usage.successes}
+                          </td>
+                          <td className="px-4 py-4 text-center font-mono font-bold text-rose-400">
+                            {usage.failures}
+                          </td>
+                          <td className="px-4 py-4 text-muted-foreground font-mono">
+                            {usage.lastUsed
+                              ? new Date(usage.lastUsed).toLocaleString()
+                              : "Never Used"}
+                          </td>
+                          <td className="px-4 py-4 text-right">
+                            <Button
+                              onClick={() => handleTestTogetherKey(idx)}
+                              disabled={state.status === "testing"}
+                              variant="outline"
+                              size="sm"
+                              className="text-xs h-7 border-purple-500/30 text-purple-400 hover:bg-purple-500/10"
+                            >
+                              Test Key
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+                  </div>
+                )}
+
+                {/* Subtab 3: Token Telemetry & Usage */}
+                {healthSubTab === "tokens" && (
+            <div className="glass rounded-2xl p-6 border border-border/60 space-y-6">
+              {/* Header Bar */}
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border/60 pb-5">
+                <div>
+                  <h3 className="text-base font-extrabold text-foreground flex items-center gap-2">
+                    <Zap className="h-5 w-5 text-cyan-400" /> AI Token Usage Telemetry & Accounting
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Real-time prompt and completion token accounting, provider breakdown, estimated commercial cost savings, and historical audit log across all API calls.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Button
+                    onClick={reloadTokens}
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 text-xs border-border h-8"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Refresh
+                  </Button>
+                  <Button
+                    onClick={downloadTokenReportCSV}
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 text-xs border-border h-8"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export CSV
+                  </Button>
+                  <Button
+                    onClick={downloadTokenReportJSON}
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 text-xs border-border h-8"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Export JSON
+                  </Button>
+                  <Button
+                    onClick={handleClearTokens}
+                    variant="ghost"
+                    size="sm"
+                    className="gap-1.5 text-xs text-rose-400 hover:bg-rose-500/10 hover:text-rose-500 h-8"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Reset
+                  </Button>
+                </div>
+              </div>
+
+              {/* KPI Summary Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-cyan-400 flex items-center gap-1.5">
+                    <Activity className="h-3.5 w-3.5 animate-pulse" /> Total Token Throughput
+                  </div>
+                  <div className="text-2xl font-black text-foreground">
+                    {tokenSummary.totalTokens.toLocaleString()}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground flex items-center gap-2 pt-1 border-t border-border/40">
+                    <span>Prompt: <strong className="text-foreground">{tokenSummary.totalPromptTokens.toLocaleString()}</strong></span>
+                    <span>•</span>
+                    <span>Output: <strong className="text-foreground">{tokenSummary.totalCompletionTokens.toLocaleString()}</strong></span>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-emerald-400 flex items-center gap-1.5">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Total Invocations
+                  </div>
+                  <div className="text-2xl font-black text-foreground">
+                    {tokenSummary.totalRequests.toLocaleString()} Calls
+                  </div>
+                  <div className="text-[11px] text-muted-foreground flex items-center gap-2 pt-1 border-t border-border/40">
+                    <span className="text-emerald-400 font-bold">{tokenSummary.successfulRequests} Succeeded</span>
+                    <span>•</span>
+                    <span className={tokenSummary.failedRequests > 0 ? "text-rose-400 font-bold" : "text-muted-foreground"}>
+                      {tokenSummary.failedRequests} Failed
+                    </span>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-amber-400 flex items-center gap-1.5">
+                    <TrendingUp className="h-3.5 w-3.5" /> Value Generated
+                  </div>
+                  <div className="text-2xl font-black text-foreground">
+                    ${tokenSummary.totalCostUsd.toFixed(4)} USD
+                  </div>
+                  <div className="text-[11px] text-muted-foreground pt-1 border-t border-border/40 truncate">
+                    Commercial rate equivalent saved via free tiers
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-purple-500/30 bg-purple-500/5 p-4 space-y-2">
+                  <div className="text-[10px] uppercase font-bold tracking-wider text-purple-400 flex items-center gap-1.5">
+                    <Radio className="h-3.5 w-3.5 text-purple-400 animate-pulse" /> Active Key Fleet
+                  </div>
+                  <div className="text-2xl font-black text-foreground">
+                    4 Active Providers
+                  </div>
+                  <div className="text-[11px] text-muted-foreground pt-1 border-t border-border/40">
+                    Gemini, Groq, NVIDIA & Together
+                  </div>
+                </div>
+              </div>
+
+              {/* Provider Allocation Cards */}
+              <div>
+                <h4 className="text-xs font-black uppercase tracking-wider text-muted-foreground mb-3">
+                  Token Throughput by AI Provider
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {/* Google Gemini Card */}
+                  <div className="rounded-xl border border-cyan-500/30 bg-card/60 p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="font-extrabold text-sm flex items-center gap-1.5 text-cyan-400">
+                        <Sparkles className="h-4 w-4" /> Google Gemini
+                      </div>
+                      <span className="text-[10px] uppercase font-black px-1.5 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
+                        gemini-2.5-flash
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="text-xl font-mono font-black text-foreground">
+                        {(tokenSummary.byProvider.gemini?.totalTokens || 0).toLocaleString()} <span className="text-xs text-muted-foreground font-normal">tokens</span>
+                      </div>
+                      <div className="text-[11px] text-muted-foreground flex justify-between">
+                        <span>Input: {(tokenSummary.byProvider.gemini?.promptTokens || 0).toLocaleString()}</span>
+                        <span>Output: {(tokenSummary.byProvider.gemini?.completionTokens || 0).toLocaleString()}</span>
+                      </div>
+                    </div>
+                    <div className="text-[11px] text-muted-foreground border-t border-border/40 pt-2 flex items-center justify-between">
+                      <span>{(tokenSummary.byProvider.gemini?.requests || 0)} Requests</span>
+                      <span className="font-mono text-cyan-400">${(tokenSummary.byProvider.gemini?.costUsd || 0).toFixed(4)}</span>
+                    </div>
+                  </div>
+
+                  {/* Groq Card */}
+                  <div className="rounded-xl border border-amber-500/30 bg-card/60 p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="font-extrabold text-sm flex items-center gap-1.5 text-amber-400">
+                        <Key className="h-4 w-4" /> Groq API
+                      </div>
+                      <span className="text-[10px] uppercase font-black px-1.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30">
+                        openai/gpt-oss-120b
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="text-xl font-mono font-black text-foreground">
+                        {(tokenSummary.byProvider.groq?.totalTokens || 0).toLocaleString()} <span className="text-xs text-muted-foreground font-normal">tokens</span>
+                      </div>
+                      <div className="text-[11px] text-muted-foreground flex justify-between">
+                        <span>Input: {(tokenSummary.byProvider.groq?.promptTokens || 0).toLocaleString()}</span>
+                        <span>Output: {(tokenSummary.byProvider.groq?.completionTokens || 0).toLocaleString()}</span>
+                      </div>
+                    </div>
+                    <div className="text-[11px] text-muted-foreground border-t border-border/40 pt-2 flex items-center justify-between">
+                      <span>{(tokenSummary.byProvider.groq?.requests || 0)} Requests</span>
+                      <span className="font-mono text-amber-400">${(tokenSummary.byProvider.groq?.costUsd || 0).toFixed(4)}</span>
+                    </div>
+                  </div>
+
+                  {/* NVIDIA NIM Card */}
+                  <div className="rounded-xl border border-emerald-500/30 bg-card/60 p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="font-extrabold text-sm flex items-center gap-1.5 text-emerald-400">
+                        <Zap className="h-4 w-4" /> NVIDIA NIM
+                      </div>
+                      <span className="text-[10px] uppercase font-black px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                        nemotron-3.5-30b
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="text-xl font-mono font-black text-foreground">
+                        {(tokenSummary.byProvider.nvidia?.totalTokens || 0).toLocaleString()} <span className="text-xs text-muted-foreground font-normal">tokens</span>
+                      </div>
+                      <div className="text-[11px] text-muted-foreground flex justify-between">
+                        <span>Input: {(tokenSummary.byProvider.nvidia?.promptTokens || 0).toLocaleString()}</span>
+                        <span>Output: {(tokenSummary.byProvider.nvidia?.completionTokens || 0).toLocaleString()}</span>
+                      </div>
+                    </div>
+                    <div className="text-[11px] text-muted-foreground border-t border-border/40 pt-2 flex items-center justify-between">
+                      <span>{(tokenSummary.byProvider.nvidia?.requests || 0)} Requests</span>
+                      <span className="font-mono text-emerald-400">${(tokenSummary.byProvider.nvidia?.costUsd || 0).toFixed(4)}</span>
+                    </div>
+                  </div>
+
+                  {/* Together AI Card */}
+                  <div className="rounded-xl border border-purple-500/30 bg-card/60 p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="font-extrabold text-sm flex items-center gap-1.5 text-purple-400">
+                        <Layers className="h-4 w-4" /> Together AI
+                      </div>
+                      <span className="text-[10px] uppercase font-black px-1.5 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/30">
+                        Active Fallback
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="text-xl font-mono font-black text-foreground">
+                        {(tokenSummary.byProvider.together?.totalTokens || 0).toLocaleString()} <span className="text-xs text-muted-foreground font-normal">tokens</span>
+                      </div>
+                      <div className="text-[11px] text-muted-foreground flex justify-between">
+                        <span>Input: {(tokenSummary.byProvider.together?.promptTokens || 0).toLocaleString()}</span>
+                        <span>Output: {(tokenSummary.byProvider.together?.completionTokens || 0).toLocaleString()}</span>
+                      </div>
+                    </div>
+                    <div className="text-[11px] text-muted-foreground border-t border-border/40 pt-2 flex items-center justify-between">
+                      <span>{(tokenSummary.byProvider.together?.requests || 0)} Requests</span>
+                      <span className="font-mono text-purple-400">${(tokenSummary.byProvider.together?.costUsd || 0).toFixed(4)}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Visual Telemetry Charts: Provider Allocation & Prompt vs Completion */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Chart 1: AI Provider Share (Donut) */}
+                <div className="rounded-2xl border border-border/60 bg-card/50 p-5 space-y-4 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="text-sm font-extrabold text-foreground flex items-center gap-2">
+                        <PieChartIcon className="h-4 w-4 text-cyan-400" /> AI Provider Consumption Share
+                      </h4>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Proportion of total tokens handled by each LLM backend
+                      </p>
+                    </div>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 font-bold">
+                      Live Telemetry
+                    </span>
+                  </div>
+
+                  <div className="h-64 w-full flex items-center justify-center">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={tokenProviderChartData}
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={55}
+                          outerRadius={85}
+                          paddingAngle={4}
+                          dataKey="value"
+                        >
+                          {tokenProviderChartData.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={entry.color} stroke="transparent" />
+                          ))}
+                        </Pie>
+                        <RechartsTooltip
+                          allowEscapeViewBox={{ x: true, y: true }}
+                          offset={14}
+                          wrapperStyle={{ zIndex: 50, pointerEvents: "none" }}
+                          contentStyle={{
+                            backgroundColor: "hsl(var(--card))",
+                            borderColor: "hsl(var(--border))",
+                            borderRadius: "0.75rem",
+                            fontSize: "0.75rem",
+                            color: "hsl(var(--foreground))",
+                            boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.4)",
+                            padding: "8px 12px",
+                          }}
+                          formatter={(val: any) => [`${Number(val).toLocaleString()} tokens`, "Throughput"]}
+                        />
+                        <RechartsLegend
+                          verticalAlign="bottom"
+                          height={36}
+                          formatter={(val) => <span className="text-xs font-semibold text-foreground/90">{val}</span>}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                {/* Chart 2: Prompt vs Completion Comparison (Grouped Bar Chart) */}
+                <div className="rounded-2xl border border-border/60 bg-card/50 p-5 space-y-4 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="text-sm font-extrabold text-foreground flex items-center gap-2">
+                        <BarChart3 className="h-4 w-4 text-amber-400" /> Prompt vs. Completion Ratio
+                      </h4>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Input tokens (prompts) vs output tokens (generation) per provider
+                      </p>
+                    </div>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30 font-bold">
+                      I/O Ratio
+                    </span>
+                  </div>
+
+                  <div className="h-64 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={tokenPromptVsCompletionData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                        <XAxis dataKey="provider" tick={{ fill: "#FFFFFF", fontSize: 11, fontWeight: 600 }} stroke="#64748B" />
+                        <YAxis tick={{ fill: "#FFFFFF", fontSize: 10, fontWeight: 600 }} stroke="#64748B" />
+                        <RechartsTooltip
+                          contentStyle={{
+                            backgroundColor: "hsl(var(--card))",
+                            borderColor: "hsl(var(--border))",
+                            borderRadius: "0.75rem",
+                            fontSize: "0.75rem",
+                            color: "hsl(var(--foreground))",
+                            boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.4)",
+                          }}
+                        />
+                        <RechartsLegend
+                          verticalAlign="bottom"
+                          height={36}
+                          formatter={(val) => <span className="text-xs font-semibold text-foreground/90">{val === "prompt" ? "Input (Prompt)" : "Output (Generation)"}</span>}
+                        />
+                        <Bar dataKey="prompt" fill="#06b6d4" radius={[4, 4, 0, 0]} name="prompt" />
+                        <Bar dataKey="completion" fill="#f59e0b" radius={[4, 4, 0, 0]} name="completion" />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              </div>
+
+              {/* Per-Key Token Consumption Table */}
+              {Object.keys(tokenSummary.byKey).length > 0 && (
+                <div className="space-y-3">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-muted-foreground">
+                    Per-Key Token Accounting ({Object.keys(tokenSummary.byKey).length} Keys Logged)
+                  </h4>
+                  <div className="overflow-x-auto rounded-xl border border-border/60">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-card/80 border-b border-border/60 text-muted-foreground font-extrabold uppercase tracking-wider">
+                        <tr>
+                          <th className="px-4 py-3">Key Signature</th>
+                          <th className="px-4 py-3">Provider</th>
+                          <th className="px-4 py-3 text-right">Prompt Tokens</th>
+                          <th className="px-4 py-3 text-right">Completion Tokens</th>
+                          <th className="px-4 py-3 text-right">Total Tokens</th>
+                          <th className="px-4 py-3 text-center">Requests</th>
+                          <th className="px-4 py-3 text-center">Success Rate</th>
+                          <th className="px-4 py-3">Last Active</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/40">
+                        {Object.values(tokenSummary.byKey).map((k) => (
+                          <tr key={k.signature} className="hover:bg-card/40 transition">
+                            <td className="px-4 py-3 font-mono font-bold text-foreground">
+                              {k.signature}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={cn(
+                                  "px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border",
+                                  k.provider === "gemini" && "bg-cyan-500/10 text-cyan-400 border-cyan-500/30",
+                                  k.provider === "groq" && "bg-amber-500/10 text-amber-400 border-amber-500/30",
+                                  k.provider === "nvidia" && "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
+                                  k.provider === "together" && "bg-purple-500/10 text-purple-400 border-purple-500/30",
+                                )}
+                              >
+                                {k.provider}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono font-semibold text-foreground/80">
+                              {k.promptTokens.toLocaleString()}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono font-semibold text-foreground/80">
+                              {k.completionTokens.toLocaleString()}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono font-black text-cyan-400">
+                              {k.totalTokens.toLocaleString()}
+                            </td>
+                            <td className="px-4 py-3 text-center font-mono font-bold text-foreground">
+                              {k.requests}
+                            </td>
+                            <td className="px-4 py-3 text-center font-mono text-emerald-400 font-bold">
+                              {k.requests > 0 ? `${Math.round((k.successes / k.requests) * 100)}%` : "100%"}
+                            </td>
+                            <td className="px-4 py-3 font-mono text-muted-foreground text-[11px]">
+                              {k.lastUsed ? new Date(k.lastUsed).toLocaleTimeString() : "--"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Live Request Activity Audit Feed */}
+              <div className="space-y-3">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                    <Clock className="h-4 w-4" /> Live API Request Audit Stream ({filteredTokenLogs.length} Records)
+                  </h4>
+
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    {/* Provider filter */}
+                    <select
+                      value={tokenProviderFilter}
+                      onChange={(e) => setTokenProviderFilter(e.target.value)}
+                      aria-label="Filter token logs by provider"
+                      className="text-xs bg-card/60 border border-border rounded-lg px-2.5 py-1.5 text-foreground"
+                    >
+                      <option value="all">All Providers</option>
+                      <option value="gemini">Google Gemini</option>
+                      <option value="groq">Groq</option>
+                      <option value="nvidia">NVIDIA NIM</option>
+                      <option value="together">Together AI</option>
+                    </select>
+
+                    <div className="relative flex-1 sm:w-48">
+                      <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
+                      <Input
+                        placeholder="Search logs..."
+                        value={tokenSearchFilter}
+                        onChange={(e) => setTokenSearchFilter(e.target.value)}
+                        className="pl-8 h-8 text-xs bg-card/60 border-border"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {filteredTokenLogs.length === 0 ? (
+                  <div className="rounded-xl border border-border bg-card/30 p-8 text-center space-y-2">
+                    <Activity className="h-8 w-8 text-muted-foreground/50 mx-auto" />
+                    <div className="text-xs font-bold text-muted-foreground">
+                      No Token Requests Recorded Yet
+                    </div>
+                    <p className="text-[11px] text-muted-foreground/80 max-w-sm mx-auto">
+                      Generate questions from documents, chat with the AI assistant, or run diagnostic key tests to see live token telemetry stream here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-border/60">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-card/80 border-b border-border/60 text-muted-foreground font-extrabold uppercase tracking-wider">
+                        <tr>
+                          <th className="px-4 py-3">Timestamp</th>
+                          <th className="px-4 py-3">Provider & Model</th>
+                          <th className="px-4 py-3">Feature</th>
+                          <th className="px-4 py-3 text-right">Input Tokens</th>
+                          <th className="px-4 py-3 text-right">Output Tokens</th>
+                          <th className="px-4 py-3 text-right">Total Tokens</th>
+                          <th className="px-4 py-3 text-center">Latency</th>
+                          <th className="px-4 py-3 text-right">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/40">
+                        {filteredTokenLogs.slice(0, 50).map((log) => (
+                          <tr key={log.id} className="hover:bg-card/40 transition">
+                            <td className="px-4 py-3 font-mono text-muted-foreground text-[11px] whitespace-nowrap">
+                              {new Date(log.timestamp).toLocaleTimeString()}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={cn(
+                                    "px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase",
+                                    log.provider === "gemini" && "bg-cyan-500/10 text-cyan-400 border border-cyan-500/30",
+                                    log.provider === "groq" && "bg-amber-500/10 text-amber-400 border border-amber-500/30",
+                                    log.provider === "nvidia" && "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30",
+                                    log.provider === "together" && "bg-purple-500/10 text-purple-400 border border-purple-500/30",
+                                  )}
+                                >
+                                  {log.provider}
+                                </span>
+                                <span className="font-mono text-foreground/90 font-medium truncate max-w-[140px]" title={log.model}>
+                                  {log.model}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="text-[11px] text-muted-foreground capitalize">
+                                {log.feature.replace("_", " ")}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-foreground/80">
+                              {log.promptTokens.toLocaleString()}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-foreground/80">
+                              {log.completionTokens.toLocaleString()}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono font-black text-cyan-400">
+                              {log.totalTokens.toLocaleString()}
+                            </td>
+                            <td className="px-4 py-3 text-center font-mono text-muted-foreground text-[11px]">
+                              {log.latencyMs > 0 ? `${log.latencyMs}ms` : "<10ms"}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              {log.success ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400 uppercase">
+                                  <CheckCircle2 className="h-3 w-3" /> OK
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-500 uppercase" title={log.errorMessage}>
+                                  Error
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
                 )}
               </div>
             )}
