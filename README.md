@@ -300,7 +300,11 @@ npm install
 
 ### 2. Configure Environment Variables
 
-Create a `.env` file in the root directory:
+Duplicate `.env.example` to create your local `.env` file in the root directory:
+
+```bash
+cp .env.example .env
+```
 
 ```env
 # Supabase Configuration (Primary Production DB)
