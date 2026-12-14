@@ -181,26 +181,15 @@ export function unverifyAccount(uid: string): void {
  */
 export async function fetchAccountVerificationFromDb(uid?: string): Promise<void> {
   try {
-    const { supabase } = await import("@/integrations/supabase/client");
-    const query = supabase
-      .from("account_verifications")
-      .select("uid, email, verified, verified_at, verified_by, source");
-    const { data, error } = uid ? await query.eq("uid", uid) : await query;
-    if (error || !data) return;
+    const { getAccountVerificationsServerFn } = await import("./account-verification-server");
+    const rows = await getAccountVerificationsServerFn({ data: { uid } });
 
     const registry = { ...getAccountVerificationRegistry() };
-    if (uid && data.length === 0) {
+    if (uid && rows.length === 0) {
       delete registry[uid];
     } else {
-      for (const row of data) {
-        registry[row.uid] = {
-          uid: row.uid,
-          email: row.email,
-          verified: row.verified,
-          verifiedAt: row.verified_at,
-          verifiedBy: row.verified_by,
-          source: (row.source as AccountVerificationRecord["source"]) || "admin_override",
-        };
+      for (const row of rows) {
+        registry[row.uid] = row;
       }
     }
     saveAccountVerificationRegistry(registry);
@@ -210,7 +199,7 @@ export async function fetchAccountVerificationFromDb(uid?: string): Promise<void
 }
 
 /**
- * Administrator action: Persist account verification to Supabase `account_verifications`.
+ * Administrator action: Persist account verification via authenticated server function.
  */
 export async function verifyAccountInDb(
   uid: string,
@@ -219,16 +208,15 @@ export async function verifyAccountInDb(
 ): Promise<{ ok: boolean; error?: string }> {
   const record = verifyAccount(uid, email, verifiedBy);
   try {
-    const { supabase } = await import("@/integrations/supabase/client");
-    const { error } = await supabase.from("account_verifications").upsert({
-      uid: record.uid,
-      email: record.email,
-      verified: true,
-      verified_at: record.verifiedAt,
-      verified_by: record.verifiedBy,
-      source: record.source,
+    const { setAccountVerificationServerFn } = await import("./account-verification-server");
+    await setAccountVerificationServerFn({
+      data: {
+        uid: record.uid,
+        email: record.email,
+        verified: true,
+        verifiedBy: record.verifiedBy,
+      },
     });
-    if (error) return { ok: false, error: error.message };
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Database error" };
@@ -236,16 +224,20 @@ export async function verifyAccountInDb(
 }
 
 /**
- * Administrator action: Remove account verification from Supabase `account_verifications`.
+ * Administrator action: Remove account verification via authenticated server function.
  */
 export async function unverifyAccountInDb(
   uid: string,
 ): Promise<{ ok: boolean; error?: string }> {
   unverifyAccount(uid);
   try {
-    const { supabase } = await import("@/integrations/supabase/client");
-    const { error } = await supabase.from("account_verifications").delete().eq("uid", uid);
-    if (error) return { ok: false, error: error.message };
+    const { setAccountVerificationServerFn } = await import("./account-verification-server");
+    await setAccountVerificationServerFn({
+      data: {
+        uid,
+        verified: false,
+      },
+    });
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Database error" };
