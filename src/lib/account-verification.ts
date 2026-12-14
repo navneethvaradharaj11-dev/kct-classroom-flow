@@ -181,8 +181,29 @@ export function unverifyAccount(uid: string): void {
  */
 export async function fetchAccountVerificationFromDb(uid?: string): Promise<void> {
   try {
-    const { getAccountVerificationsServerFn } = await import("./account-verification-server");
-    const rows = await getAccountVerificationsServerFn({ data: { uid } });
+    let rows: AccountVerificationRecord[] | null = null;
+    try {
+      const { getAccountVerificationsServerFn } = await import("./account-verification-server");
+      rows = await getAccountVerificationsServerFn({ data: { uid } });
+    } catch {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const query = supabase
+        .from("account_verifications")
+        .select("uid, email, verified, verified_at, verified_by, source");
+      const { data, error } = uid ? await query.eq("uid", uid) : await query;
+      if (!error && data) {
+        rows = data.map((row) => ({
+          uid: row.uid,
+          email: row.email,
+          verified: row.verified,
+          verifiedAt: row.verified_at,
+          verifiedBy: row.verified_by,
+          source: (row.source as AccountVerificationRecord["source"]) || "admin_override",
+        }));
+      }
+    }
+
+    if (!rows) return;
 
     const registry = { ...getAccountVerificationRegistry() };
     if (uid && rows.length === 0) {
@@ -199,7 +220,8 @@ export async function fetchAccountVerificationFromDb(uid?: string): Promise<void
 }
 
 /**
- * Administrator action: Persist account verification via authenticated server function.
+ * Administrator action: Persist account verification via authenticated server function
+ * with direct Supabase RLS fallback.
  */
 export async function verifyAccountInDb(
   uid: string,
@@ -218,13 +240,28 @@ export async function verifyAccountInDb(
       },
     });
     return { ok: true };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Database error" };
+  } catch (serverErr) {
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const { error } = await supabase.from("account_verifications").upsert({
+        uid: record.uid,
+        email: record.email,
+        verified: true,
+        verified_at: record.verifiedAt,
+        verified_by: record.verifiedBy,
+        source: record.source,
+      });
+      if (!error) return { ok: true };
+      return { ok: false, error: error.message };
+    } catch {
+      return { ok: false, error: serverErr instanceof Error ? serverErr.message : "Database error" };
+    }
   }
 }
 
 /**
- * Administrator action: Remove account verification via authenticated server function.
+ * Administrator action: Remove account verification via authenticated server function
+ * with direct Supabase RLS fallback.
  */
 export async function unverifyAccountInDb(
   uid: string,
@@ -239,8 +276,15 @@ export async function unverifyAccountInDb(
       },
     });
     return { ok: true };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Database error" };
+  } catch (serverErr) {
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const { error } = await supabase.from("account_verifications").delete().eq("uid", uid);
+      if (!error) return { ok: true };
+      return { ok: false, error: error.message };
+    } catch {
+      return { ok: false, error: serverErr instanceof Error ? serverErr.message : "Database error" };
+    }
   }
 }
 
