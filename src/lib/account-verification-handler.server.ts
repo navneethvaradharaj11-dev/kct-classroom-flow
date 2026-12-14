@@ -94,9 +94,16 @@ async function getSupabaseClientForVerification(token: string) {
 
   return createClient<Database>(url, key, {
     global: {
-      headers: {
-        apikey: key,
-        Authorization: `Bearer ${token}`,
+      fetch: (input, init) => {
+        const headers = new Headers(
+          typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined,
+        );
+        if (init?.headers) {
+          new Headers(init.headers).forEach((value, k) => headers.set(k, value));
+        }
+        headers.set("apikey", key);
+        headers.set("Authorization", `Bearer ${token}`);
+        return fetch(input, { ...init, headers });
       },
     },
     auth: {
