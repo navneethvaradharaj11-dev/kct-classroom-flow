@@ -176,6 +176,83 @@ export function unverifyAccount(uid: string): void {
 }
 
 /**
+ * Loads verification record(s) from Supabase `account_verifications` into the local cache
+ * and notifies subscribers so Chrome, Edge, and all devices stay in sync.
+ */
+export async function fetchAccountVerificationFromDb(uid?: string): Promise<void> {
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const query = supabase
+      .from("account_verifications")
+      .select("uid, email, verified, verified_at, verified_by, source");
+    const { data, error } = uid ? await query.eq("uid", uid) : await query;
+    if (error || !data) return;
+
+    const registry = { ...getAccountVerificationRegistry() };
+    if (uid && data.length === 0) {
+      delete registry[uid];
+    } else {
+      for (const row of data) {
+        registry[row.uid] = {
+          uid: row.uid,
+          email: row.email,
+          verified: row.verified,
+          verifiedAt: row.verified_at,
+          verifiedBy: row.verified_by,
+          source: (row.source as AccountVerificationRecord["source"]) || "admin_override",
+        };
+      }
+    }
+    saveAccountVerificationRegistry(registry);
+  } catch (err) {
+    console.warn("[AccountVerification] Failed to fetch verification from DB:", err);
+  }
+}
+
+/**
+ * Administrator action: Persist account verification to Supabase `account_verifications`.
+ */
+export async function verifyAccountInDb(
+  uid: string,
+  email: string = "",
+  verifiedBy: string = "Developer Administrator",
+): Promise<{ ok: boolean; error?: string }> {
+  const record = verifyAccount(uid, email, verifiedBy);
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { error } = await supabase.from("account_verifications").upsert({
+      uid: record.uid,
+      email: record.email,
+      verified: true,
+      verified_at: record.verifiedAt,
+      verified_by: record.verifiedBy,
+      source: record.source,
+    });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Database error" };
+  }
+}
+
+/**
+ * Administrator action: Remove account verification from Supabase `account_verifications`.
+ */
+export async function unverifyAccountInDb(
+  uid: string,
+): Promise<{ ok: boolean; error?: string }> {
+  unverifyAccount(uid);
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { error } = await supabase.from("account_verifications").delete().eq("uid", uid);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Database error" };
+  }
+}
+
+/**
  * Send official Firebase verification email link to the current authenticated user
  */
 export async function sendInstitutionalVerificationEmail(

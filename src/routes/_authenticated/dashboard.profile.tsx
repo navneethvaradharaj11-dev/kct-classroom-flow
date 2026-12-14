@@ -42,6 +42,7 @@ import {
   isAccountVerified,
   getAccountVerificationDetails,
   verifyAccount,
+  fetchAccountVerificationFromDb,
   sendInstitutionalVerificationEmail,
   subscribeToAccountVerificationChanges,
   type AccountVerificationRecord,
@@ -99,6 +100,7 @@ function ProfilePage() {
     if (!user) return;
 
     setEmail(user.email ?? "");
+    await fetchAccountVerificationFromDb(user.uid);
     checkAndSetVerificationState(user);
 
     // Authenticated identity provider detection
@@ -211,6 +213,7 @@ function ProfilePage() {
       if (typeof user.reload === "function") {
         await user.reload();
       }
+      await fetchAccountVerificationFromDb(user.uid);
       checkAndSetVerificationState(auth.currentUser);
       toast.success("Account verification status checked.");
     } catch (err: unknown) {

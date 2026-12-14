@@ -116,8 +116,9 @@ import { downloadMLDatasetCSV, syncMLDatasetToDatabase } from "@/lib/ml-dataset-
 import { isSupabaseServerDown, setSupabaseServerDown, subscribeServerDownChanges } from "@/lib/server-down-guard";
 import {
   isAccountVerified,
-  verifyAccount,
-  unverifyAccount,
+  verifyAccountInDb,
+  unverifyAccountInDb,
+  fetchAccountVerificationFromDb,
   getAccountVerificationDetails,
   subscribeToAccountVerificationChanges,
   type AccountVerificationRecord,
@@ -1358,7 +1359,8 @@ function DeveloperDashboard() {
         .select("id,question_id,participant_id,answer,created_at,image_url")
         .order("created_at", { ascending: false });
 
-      // 5. Fetch Profiles (using secure developer RPC, falling back to direct query)
+      // 5. Fetch Profiles & Account Verifications
+      await fetchAccountVerificationFromDb();
       let profRows: ProfileRow[] = [];
       try {
         const { data: rpcProfiles, error: rpcErr } = await (supabase.rpc as any)(
@@ -2470,8 +2472,8 @@ function DeveloperDashboard() {
     });
   }, [institutionalAccounts, verificationFilter, verificationSearchQuery]);
 
-  const handleVerifyAccountAction = (uid: string, email: string, name: string) => {
-    verifyAccount(uid, email, "Developer Administrator");
+  const handleVerifyAccountAction = async (uid: string, email: string, name: string) => {
+    const res = await verifyAccountInDb(uid, email, "Developer Administrator");
     setVerificationRegistryVersion((v) => v + 1);
     const auditEntry: AuditLogItem = {
       index: Date.now(),
@@ -2483,11 +2485,15 @@ function DeveloperDashboard() {
       isoDate: new Date().toISOString(),
     };
     setAuditLogs((prev) => [auditEntry, ...prev]);
-    toast.success(`Account for ${name || email} successfully verified! Institutional profile updated.`);
+    if (!res.ok) {
+      toast.warning(`Verified locally, but cloud sync failed: ${res.error}`);
+    } else {
+      toast.success(`Account for ${name || email} successfully verified across all devices!`);
+    }
   };
 
-  const handleUnverifyAccountAction = (uid: string, name: string) => {
-    unverifyAccount(uid);
+  const handleUnverifyAccountAction = async (uid: string, name: string) => {
+    const res = await unverifyAccountInDb(uid);
     setVerificationRegistryVersion((v) => v + 1);
     const auditEntry: AuditLogItem = {
       index: Date.now(),
@@ -2499,7 +2505,11 @@ function DeveloperDashboard() {
       isoDate: new Date().toISOString(),
     };
     setAuditLogs((prev) => [auditEntry, ...prev]);
-    toast.info(`Verification revoked for ${name}.`);
+    if (!res.ok) {
+      toast.warning(`Revoked locally, but cloud sync failed: ${res.error}`);
+    } else {
+      toast.info(`Verification revoked for ${name}.`);
+    }
   };
 
   // Filtered Questions for Questions Tab & Type Filters

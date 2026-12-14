@@ -43,6 +43,33 @@ export type Database = {
           },
         ];
       };
+      account_verifications: {
+        Row: {
+          email: string;
+          source: string;
+          uid: string;
+          verified: boolean;
+          verified_at: string;
+          verified_by: string;
+        };
+        Insert: {
+          email: string;
+          source?: string;
+          uid: string;
+          verified?: boolean;
+          verified_at?: string;
+          verified_by?: string;
+        };
+        Update: {
+          email?: string;
+          source?: string;
+          uid?: string;
+          verified?: boolean;
+          verified_at?: string;
+          verified_by?: string;
+        };
+        Relationships: [];
+      };
       profiles: {
         Row: {
           avatar_url: string | null;
