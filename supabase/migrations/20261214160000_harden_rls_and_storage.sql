@@ -18,7 +18,7 @@ CREATE POLICY "Faculty read own ml_training_records"
   ON public.ml_training_records FOR SELECT TO authenticated
   USING (EXISTS (
     SELECT 1 FROM public.sessions s
-    WHERE s.id = ml_training_records.session_id AND s.user_id = public.auth_uid()
+    WHERE s.id::text = ml_training_records.session_id::text AND s.creator_id = public.auth_uid()
   ));
 
 DROP POLICY IF EXISTS "Allow authenticated read ml_student_analytics" ON public.ml_student_analytics;
@@ -27,11 +27,11 @@ CREATE POLICY "Faculty manage own ml_student_analytics"
   ON public.ml_student_analytics FOR ALL TO authenticated
   USING (EXISTS (
     SELECT 1 FROM public.sessions s
-    WHERE s.id = ml_student_analytics.session_id AND s.user_id = public.auth_uid()
+    WHERE s.id::text = ml_student_analytics.session_id::text AND s.creator_id = public.auth_uid()
   ))
   WITH CHECK (EXISTS (
     SELECT 1 FROM public.sessions s
-    WHERE s.id = ml_student_analytics.session_id AND s.user_id = public.auth_uid()
+    WHERE s.id::text = ml_student_analytics.session_id::text AND s.creator_id = public.auth_uid()
   ));
 
 DROP POLICY IF EXISTS "Allow authenticated read ml_topic_performance" ON public.ml_topic_performance;
@@ -40,11 +40,11 @@ CREATE POLICY "Faculty manage own ml_topic_performance"
   ON public.ml_topic_performance FOR ALL TO authenticated
   USING (EXISTS (
     SELECT 1 FROM public.sessions s
-    WHERE s.id = ml_topic_performance.session_id AND s.user_id = public.auth_uid()
+    WHERE s.id::text = ml_topic_performance.session_id::text AND s.creator_id = public.auth_uid()
   ))
   WITH CHECK (EXISTS (
     SELECT 1 FROM public.sessions s
-    WHERE s.id = ml_topic_performance.session_id AND s.user_id = public.auth_uid()
+    WHERE s.id::text = ml_topic_performance.session_id::text AND s.creator_id = public.auth_uid()
   ));
 
 -- 3. Restrict exam integrity events & heartbeats SELECT to session-owning faculty
@@ -53,7 +53,7 @@ CREATE POLICY "Faculty view own session integrity events"
   ON public.exam_integrity_events FOR SELECT TO authenticated
   USING (EXISTS (
     SELECT 1 FROM public.sessions s
-    WHERE s.id = exam_integrity_events.session_id AND s.user_id = public.auth_uid()
+    WHERE s.id = exam_integrity_events.session_id AND s.creator_id = public.auth_uid()
   ));
 
 DROP POLICY IF EXISTS "Anyone can view heartbeats" ON public.exam_heartbeats;
@@ -61,7 +61,7 @@ CREATE POLICY "Faculty view own session heartbeats"
   ON public.exam_heartbeats FOR SELECT TO authenticated
   USING (EXISTS (
     SELECT 1 FROM public.sessions s
-    WHERE s.id = exam_heartbeats.session_id AND s.user_id = public.auth_uid()
+    WHERE s.id = exam_heartbeats.session_id AND s.creator_id = public.auth_uid()
   ));
 
 -- 4. Restrict direct SELECT on WAF logs & metrics to platform admins only
