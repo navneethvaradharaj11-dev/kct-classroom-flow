@@ -10,21 +10,9 @@ export const attachSupabaseAuth = createMiddleware({ type: "function" }).client(
         await auth.authStateReady();
       }
       const token = await auth.currentUser?.getIdToken();
-      let devPasskey: string | null = null;
-      if (typeof window !== "undefined") {
-        try {
-          devPasskey =
-            sessionStorage.getItem("kct_dev_passkey") ||
-            localStorage.getItem("kct_dev_passkey") ||
-            null;
-        } catch {
-          devPasskey = null;
-        }
-      }
       return next({
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          ...(devPasskey ? { "x-dev-passkey": devPasskey } : {}),
         },
       });
     } catch (e) {

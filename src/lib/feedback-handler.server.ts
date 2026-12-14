@@ -206,7 +206,7 @@ export async function handleFeedbackSubmission(
   // 4. Resolve authenticated user ID if bearer token was provided
   let callerUserId: string | null = null;
   const authHeader = headers.get("authorization") || headers.get("Authorization");
-  if (authHeader && authHeader.startsWith("Bearer ")) {
+  if (authHeader && /^Bearer\s+/i.test(authHeader.trim())) {
     try {
       const {
         createGoogleJwksProvider,

@@ -32,29 +32,56 @@ type HandlerName =
 
 /** Runs a server-only handler with the request's Authorization header and maps errors to safe responses. */
 async function runAiHandler<T>(name: HandlerName, data: unknown): Promise<T> {
-  const [{ getRequestHeader, setResponseStatus }, handlers] = await Promise.all([
+  const [
+    { getRequestHeader, setResponseStatus },
+    handlers,
+    { logServerEvent, resolveRequestId },
+    { dispatchAlert },
+  ] = await Promise.all([
     import("@tanstack/react-start/server"),
     import("./ai-handlers.server"),
+    import("./server-logger.server"),
+    import("./alerts.server"),
   ]);
+  const requestId = resolveRequestId(getRequestHeader);
   try {
     const handler = handlers[name] as (
       auth: string | undefined,
       input: unknown,
-      deps?: unknown,
-      devPasskey?: string | null,
     ) => Promise<T>;
-    return await handler(
-      getRequestHeader("authorization"),
-      data,
-      undefined,
-      getRequestHeader("x-dev-passkey"),
-    );
+    return await handler(getRequestHeader("authorization"), data);
   } catch (err) {
     if (err instanceof handlers.AiRequestError) {
+      if (err.status === 503) {
+        void dispatchAlert(
+          {
+            severity: "critical",
+            category: "ai_outage",
+            title: `AI providers unavailable in ${name}`,
+            requestId,
+            details: { handler: name, status: err.status },
+          },
+          `ai_outage:${name}`,
+        );
+      }
       setResponseStatus(err.status);
       throw new Error(err.message);
     }
-    console.error(`[AI] ${name} failed unexpectedly:`, err);
+    logServerEvent("error", "ai.handler_unexpected_failure", {
+      requestId,
+      handler: name,
+      error: err,
+    });
+    void dispatchAlert(
+      {
+        severity: "critical",
+        category: "server_error",
+        title: `Unexpected AI handler failure in ${name}`,
+        requestId,
+        details: { handler: name },
+      },
+      `ai_error:${name}`,
+    );
     setResponseStatus(500);
     throw new Error("AI request failed.");
   }

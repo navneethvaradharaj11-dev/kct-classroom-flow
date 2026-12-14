@@ -59,6 +59,15 @@ export function deriveBlockReason(rules: string[], explicitReason?: string): str
   return "Suspicious request detected.";
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 /**
  * Renders a visually premium, modern dark-themed HTML block page for WAF security actions.
  */
@@ -69,10 +78,12 @@ export function renderBlockPage(params: {
   rules: string[];
   incidentId: string;
 }): string {
-  const displayReason = deriveBlockReason(params.rules, params.reason);
+  const displayReason = escapeHtml(deriveBlockReason(params.rules, params.reason));
+  const safeIp = escapeHtml(params.ip);
+  const safeIncidentId = escapeHtml(params.incidentId);
   const rulesList =
     params.rules.length > 0
-      ? params.rules.map((r) => `<span class="rule-badge">${r}</span>`).join(" ")
+      ? params.rules.map((r) => `<span class="rule-badge">${escapeHtml(r)}</span>`).join(" ")
       : `<span class="rule-badge secondary">GENERIC-BLOCK</span>`;
 
   return `<!DOCTYPE html>
@@ -285,7 +296,7 @@ export function renderBlockPage(params: {
     <div class="details-table">
       <div class="detail-row">
         <span class="detail-label">Client IP</span>
-        <span class="detail-value">${params.ip}</span>
+        <span class="detail-value">${safeIp}</span>
       </div>
       <div class="detail-row">
         <span class="detail-label">Reason</span>
@@ -301,7 +312,7 @@ export function renderBlockPage(params: {
       </div>
       <div class="detail-row">
         <span class="detail-label">Incident ID</span>
-        <span class="detail-value">${params.incidentId}</span>
+        <span class="detail-value">${safeIncidentId}</span>
       </div>
     </div>
 

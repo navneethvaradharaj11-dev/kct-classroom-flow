@@ -48,7 +48,7 @@ const DENY = "raiseexception'accessdenied:unauthorizeddeveloperrequest'";
 function normalize(body: string): string {
   let s = body
     .replace(/[0-9a-f]{64}/gi, "<hash>")
-    .split("\n")
+    .split(/\r?\n/)
     .map((l) => l.replace(/--.*$/, ""))
     .join(" ")
     .toLowerCase()

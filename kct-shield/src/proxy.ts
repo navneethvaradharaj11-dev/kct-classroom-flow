@@ -8,14 +8,17 @@ import { renderBlockPage, renderRateLimitPage } from "./blockpage";
  * Extracts the real client IP, checking headers like X-Forwarded-For if available.
  */
 export function getClientIPAddress(request: Request, server: any): string {
+  const requestIP = server?.requestIP?.(request);
+  if (requestIP?.address) {
+    return requestIP.address;
+  }
   const forwardedFor = request.headers.get("x-forwarded-for");
   if (forwardedFor) {
-    const parts = forwardedFor.split(",");
-    return parts[0].trim();
-  }
-  const requestIP = server.requestIP(request);
-  if (requestIP) {
-    return requestIP.address;
+    const parts = forwardedFor.split(",").map((s) => s.trim()).filter(Boolean);
+    const rightmost = parts[parts.length - 1];
+    if (rightmost && /^[a-fA-F0-9.:]{2,45}$/.test(rightmost)) {
+      return rightmost;
+    }
   }
   return "127.0.0.1";
 }

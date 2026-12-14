@@ -108,8 +108,9 @@ export function QuestionsPanel({
 
   const handleDownloadTemplate = () => {
     (async () => {
-      const XLSX = await import("xlsx");
-      const wb = XLSX.utils.book_new();
+      const ExcelJS = await import("exceljs");
+      const WorkbookCtor = ExcelJS.Workbook ?? ExcelJS.default?.Workbook;
+      const wb = new WorkbookCtor();
 
       // Sheet 1: Instructions
       const instructionsData = [
@@ -168,9 +169,9 @@ export function QuestionsPanel({
         ["", "• Points: Score for a correct answer. Defaults to 0 if blank."],
         ["", "• Explanation: Optional. Shown after the question is answered."],
       ];
-      const wsInstructions = XLSX.utils.aoa_to_sheet(instructionsData);
-      wsInstructions["!cols"] = [{ wch: 3 }, { wch: 110 }];
-      XLSX.utils.book_append_sheet(wb, wsInstructions, "Instructions");
+      const wsInstructions = wb.addWorksheet("Instructions");
+      wsInstructions.addRows(instructionsData);
+      wsInstructions.columns = [{ width: 3 }, { width: 110 }];
 
       // Sheet 2: Questions
       const headers = [
@@ -202,21 +203,21 @@ export function QuestionsPanel({
           "Paris has been the capital of France since the 16th century.",
         ],
       ];
-      const wsQuestions = XLSX.utils.aoa_to_sheet(sampleData);
-      wsQuestions["!cols"] = [
-        { wch: 12 },
-        { wch: 45 },
-        { wch: 20 },
-        { wch: 20 },
-        { wch: 20 },
-        { wch: 20 },
-        { wch: 20 },
-        { wch: 15 },
-        { wch: 15 },
-        { wch: 10 },
-        { wch: 30 },
+      const wsQuestions = wb.addWorksheet("Questions");
+      wsQuestions.addRows(sampleData);
+      wsQuestions.columns = [
+        { width: 12 },
+        { width: 45 },
+        { width: 20 },
+        { width: 20 },
+        { width: 20 },
+        { width: 20 },
+        { width: 20 },
+        { width: 15 },
+        { width: 15 },
+        { width: 10 },
+        { width: 30 },
       ];
-      XLSX.utils.book_append_sheet(wb, wsQuestions, "Questions");
 
       // Sheet 3: Answer Key Summary
       const summaryHeaders = [
@@ -233,11 +234,22 @@ export function QuestionsPanel({
         summaryHeaders,
         [1, "What is the capital of France?", "A", "Single Correct", 1],
       ];
-      const wsSummary = XLSX.utils.aoa_to_sheet(summaryData);
-      wsSummary["!cols"] = [{ wch: 12 }, { wch: 45 }, { wch: 15 }, { wch: 15 }, { wch: 10 }];
-      XLSX.utils.book_append_sheet(wb, wsSummary, "Answer Key Summary");
+      const wsSummary = wb.addWorksheet("Answer Key Summary");
+      wsSummary.addRows(summaryData);
+      wsSummary.columns = [{ width: 12 }, { width: 45 }, { width: 15 }, { width: 15 }, { width: 10 }];
 
-      XLSX.writeFile(wb, "mcq_quiz_upload_template.xlsx");
+      const buffer = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "mcq_quiz_upload_template.xlsx";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
     })();
   };
 
@@ -247,35 +259,53 @@ export function QuestionsPanel({
     const reader = new FileReader();
     reader.onload = async (e) => {
       try {
-        const XLSX = await import("xlsx");
-        const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: "array" });
+        const ExcelJS = await import("exceljs");
+        const WorkbookCtor = ExcelJS.Workbook ?? ExcelJS.default?.Workbook;
+        const workbook = new WorkbookCtor();
+        await workbook.xlsx.load(e.target?.result as ArrayBuffer);
 
-        const questionsSheetName = workbook.SheetNames.find(
-          (name) => name.toLowerCase() === "questions",
+        const worksheet = workbook.worksheets.find(
+          (ws) => ws.name.toLowerCase() === "questions",
         );
-        if (!questionsSheetName) {
+        if (!worksheet) {
           setExcelParsingErrors(["Sheet named 'Questions' was not found in the Excel template."]);
           setExcelValidated(false);
           return;
         }
 
-        const worksheet = workbook.Sheets[questionsSheetName];
-        const jsonData = XLSX.utils.sheet_to_json<any>(worksheet);
+        const headerRow = worksheet.getRow(1);
+        const headersByCol = new Map<number, string>();
+        headerRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+          const headerText = String(cell.value ?? "").trim();
+          if (headerText) headersByCol.set(colNumber, headerText);
+        });
 
-        if (!jsonData || jsonData.length === 0) {
+        const normalizedRows: Record<string, unknown>[] = [];
+        worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+          if (rowNumber === 1) return;
+          const obj: Record<string, unknown> = {};
+          let hasValue = false;
+          headersByCol.forEach((headerName, colNumber) => {
+            const cellVal = row.getCell(colNumber).value;
+            const resolved =
+              cellVal !== null && typeof cellVal === "object" && "result" in cellVal
+                ? (cellVal as { result?: unknown }).result
+                : cellVal !== null && typeof cellVal === "object" && "text" in cellVal
+                  ? (cellVal as { text?: unknown }).text
+                  : cellVal;
+            if (resolved !== undefined && resolved !== null && String(resolved).trim() !== "") {
+              hasValue = true;
+            }
+            obj[headerName] = resolved;
+          });
+          if (hasValue) normalizedRows.push(obj);
+        });
+
+        if (normalizedRows.length === 0) {
           setExcelParsingErrors(["The 'Questions' sheet is empty."]);
           setExcelValidated(false);
           return;
         }
-
-        const normalizedRows = jsonData.map((row: any) => {
-          const normalized: any = {};
-          Object.keys(row).forEach((key) => {
-            normalized[key.trim()] = row[key];
-          });
-          return normalized;
-        });
 
         // Filter out example rows or empty question texts
         const activeRows = normalizedRows.filter((r) => {

@@ -12,7 +12,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
+import { initGlobalErrorReporting, reportLovableError } from "../lib/lovable-error-reporting";
 import { isSupabaseServerDown, subscribeServerDownChanges } from "@/lib/server-down-guard";
 import { AlertOctagon, RefreshCw } from "lucide-react";
 
@@ -172,6 +172,7 @@ function RootComponent() {
   }, []);
 
   useEffect(() => {
+    initGlobalErrorReporting();
     // Dark-only: always enforce dark theme on mount and clear any stale light preference
     applyTheme("dark");
     document.title = "KCT PULSE";

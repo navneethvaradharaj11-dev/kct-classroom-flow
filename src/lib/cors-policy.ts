@@ -20,7 +20,14 @@ const ALLOWED_ORIGINS = new Set([
 export function isAllowedOrigin(origin: string | null): boolean {
   if (!origin) return true; // Same-origin request
   if (ALLOWED_ORIGINS.has(origin)) return true;
-  if (origin.endsWith(".lovable.app") || origin.endsWith(".vercel.app")) return true;
+  if (
+    origin.startsWith("https://") &&
+    (/^https:\/\/kct-classroom-flow(-[a-z0-9-]+)?\.vercel\.app$/i.test(origin) ||
+      /^https:\/\/[a-z0-9-]+--kct-classroom-flow\.lovable\.app$/i.test(origin) ||
+      /^https:\/\/[a-z0-9-]+\.lovableproject\.com$/i.test(origin))
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -31,13 +38,19 @@ export function getCorsHeaders(origin: string | null): Record<string, string> {
   const allowed = isAllowedOrigin(origin);
   const targetOrigin = allowed && origin ? origin : "https://kct-classroom-flow.vercel.app";
 
-  return {
+  const headers: Record<string, string> = {
     "Access-Control-Allow-Origin": targetOrigin,
     "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Requested-With, apikey",
-    "Access-Control-Allow-Credentials": "true",
     "Access-Control-Max-Age": "86400", // 24 hours preflight cache
+    Vary: "Origin",
   };
+
+  if (allowed) {
+    headers["Access-Control-Allow-Credentials"] = "true";
+  }
+
+  return headers;
 }
 
 /**

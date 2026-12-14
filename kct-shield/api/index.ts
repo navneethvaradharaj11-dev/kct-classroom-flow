@@ -13,8 +13,16 @@ export default async function handler(req: Request): Promise<Response> {
   const method = req.method;
   const headers = req.headers;
 
-  // Extract client IP from headers
-  const clientIp = headers.get("x-forwarded-for") || "127.0.0.1";
+  // Extract client IP from trusted edge headers (rightmost x-forwarded-for fallback)
+  const forwardedParts = (headers.get("x-forwarded-for") || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const clientIp =
+    headers.get("x-real-ip")?.trim() ||
+    headers.get("x-vercel-ip")?.trim() ||
+    forwardedParts[forwardedParts.length - 1] ||
+    "127.0.0.1";
 
   // Build compiled rules at Edge initialization
   if (getRules().length === 0) {
@@ -53,7 +61,7 @@ export default async function handler(req: Request): Promise<Response> {
     });
     return new Response(html, {
       status: 403,
-      headers: { "Content-Type": "text/html" },
+      headers: { "Content-Type": "text/html", "Cache-Control": "no-store" },
     });
   }
 
@@ -69,13 +77,16 @@ export default async function handler(req: Request): Promise<Response> {
     const response = await fetch(proxyUrl.toString(), {
       method,
       headers: proxyHeaders,
-      body: method !== "GET" && method !== "HEAD" ? req.body : undefined,
+      body: method !== "GET" && method !== "HEAD" ? body : undefined,
       redirect: "manual",
     });
 
     return response;
   } catch (err: any) {
     console.error("Proxy error:", err);
-    return new Response(`WAF Gateway Error: ${err.message}`, { status: 502 });
+    return new Response(`WAF Gateway Error: ${err.message}`, {
+      status: 502,
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 }

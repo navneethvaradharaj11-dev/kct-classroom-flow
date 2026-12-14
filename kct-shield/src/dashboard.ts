@@ -350,6 +350,7 @@ function getDashboardHtml(): string {
 
 export function startDashboard() {
   Bun.serve({
+    hostname: "127.0.0.1",
     port: ADMIN_PORT,
     async fetch(req) {
       const url = new URL(req.url);
@@ -362,15 +363,13 @@ export function startDashboard() {
         "http://127.0.0.1:5173",
         "http://127.0.0.1:3000",
       ];
-      const isAllowedOrigin = allowedOrigins.includes(origin) || origin.endsWith(".vercel.app");
+      const isAllowedOrigin = allowedOrigins.includes(origin);
       const corsOrigin = isAllowedOrigin ? origin : allowedOrigins[0];
 
       const corsHeaders = {
         "Access-Control-Allow-Origin": corsOrigin,
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS, DELETE",
-        "Access-Control-Allow-Headers":
-          "Content-Type, Bypass-Tunnel-Reminder, ngrok-skip-browser-warning",
-        "Access-Control-Allow-Private-Network": "true",
+        "Access-Control-Allow-Headers": "Content-Type",
       };
 
       // Handle CORS preflight options

@@ -143,10 +143,11 @@ export function exportSessionToCSV(session: ReportSession) {
 }
 
 /**
- * Exports a session's full report formatted for MS Excel (.xlsx) using SheetJS
+ * Exports a session's full report formatted for MS Excel (.xlsx) using ExcelJS
  */
 export async function exportSessionToExcel(session: ReportSession) {
-  const XLSX = await import("xlsx");
+  const ExcelJS = await import("exceljs");
+  const WorkbookCtor = ExcelJS.Workbook ?? ExcelJS.default?.Workbook;
   const quizQuestions = session.questions.filter((q) => q.type === "quiz");
   const totalQuizMarks = quizQuestions.reduce((sum, q) => sum + (q.marks ?? q.points ?? 0), 0);
   const respMap = indexSessionResponses(session);
@@ -187,13 +188,13 @@ export async function exportSessionToExcel(session: ReportSession) {
           correctCount++;
           marksObtained += q.marks ?? q.points ?? 0;
         }
-        return resp.answer;
+        return /^[=+\-@\t\r]/.test(resp.answer) ? `'${resp.answer}` : resp.answer;
       }
       return "No Response";
     });
 
     dataRows.push([
-      p.name,
+      /^[=+\-@\t\r]/.test(p.name) ? `'${p.name}` : p.name,
       new Date(p.joined_at).toLocaleString(),
       responsesCount,
       session.questions.length,
@@ -211,20 +212,25 @@ export async function exportSessionToExcel(session: ReportSession) {
   // Combine all rows
   const allRows = [...titleRows, headers, ...dataRows];
 
-  // Create worksheet from array of arrays
-  const ws = XLSX.utils.aoa_to_sheet(allRows);
+  // Create workbook & worksheet using ExcelJS
+  const wb = new WorkbookCtor();
+  const ws = wb.addWorksheet("Session Assessment Report");
+  ws.addRows(allRows);
 
   // Set column widths for better readability
-  const colWidths = headers.map((h) => ({ wch: Math.max(h.length + 2, 16) }));
-  ws["!cols"] = colWidths;
+  ws.columns = headers.map((h) => ({ width: Math.max(h.length + 2, 16) }));
 
-  // Create workbook and append the worksheet
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Session Assessment Report");
-
-  // Write the file — this produces a real .xlsx (OpenXML ZIP) file
-  XLSX.writeFile(
-    wb,
-    `KCT_PULSE_Assessment_${session.code}_${session.title.replace(/\s+/g, "_")}.xlsx`,
-  );
+  // Generate OpenXML .xlsx buffer and trigger browser download
+  const buffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `KCT_PULSE_Assessment_${session.code}_${session.title.replace(/\s+/g, "_")}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }

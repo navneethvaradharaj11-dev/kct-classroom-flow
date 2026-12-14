@@ -19,7 +19,7 @@ export default defineConfig({
               if (id.includes("recharts")) {
                 return "recharts";
               }
-              if (id.includes("xlsx")) {
+              if (id.includes("exceljs")) {
                 return "xlsx-export";
               }
               if (id.includes("jspdf") || id.includes("jspdf-autotable")) {

@@ -12,10 +12,12 @@ import type { FeedbackSubmissionInput, FeedbackSubmissionOutput } from "./feedba
 export const submitFeedbackServerFn = createServerFn({ method: "POST" })
   .validator((data: FeedbackSubmissionInput) => data)
   .handler(async ({ data }): Promise<FeedbackSubmissionOutput> => {
-    const [{ getRequestHeader, setResponseStatus }, handlerModule] = await Promise.all([
-      import("@tanstack/react-start/server"),
-      import("./feedback-handler.server"),
-    ]);
+    const [{ getRequestHeader, setResponseStatus }, handlerModule, { logServerEvent, resolveRequestId }] =
+      await Promise.all([
+        import("@tanstack/react-start/server"),
+        import("./feedback-handler.server"),
+        import("./server-logger.server"),
+      ]);
 
     try {
       const headers = {
@@ -27,7 +29,10 @@ export const submitFeedbackServerFn = createServerFn({ method: "POST" })
         setResponseStatus(err.status);
         throw err;
       }
-      console.error("[Feedback] Submission handler unexpected failure:", err);
+      logServerEvent("error", "feedback.handler_unexpected_failure", {
+        requestId: resolveRequestId(getRequestHeader),
+        error: err,
+      });
       setResponseStatus(500);
       throw new Error("Failed to process feedback submission.");
     }

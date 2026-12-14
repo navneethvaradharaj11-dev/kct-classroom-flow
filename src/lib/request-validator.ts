@@ -19,11 +19,48 @@ const MAX_UPLOAD_BODY_BYTES = 10 * 1024 * 1024; // 10 MB
 
 // Pre-compiled Attack Signatures (Module Level for Max Edge Speed)
 const SQLI_PATTERNS = [
-  /(\b(select|union|insert|update|delete|drop|alter|truncate|exec)\b\s+)/i,
-  /(--|\/\*|\*\/|;\s*--)/,
+  /(\bunion\s+(all\s+)?select\b)/i,
+  /(\bselect\s+.+\s+from\s+)/i,
+  /(\binsert\s+into\s+)/i,
+  /(\bupdate\s+\w+\s+set\s+)/i,
+  /(\bdelete\s+from\s+)/i,
+  /(\b(drop|alter|truncate)\s+(table|database|schema|view)\b)/i,
+  /(;\s*--|\/\*[\s\S]*\*\/)/,
+  /('\s*(or|and)\s+['"]?\d+['"]?\s*=\s*['"]?\d+)/i,
 ];
 const XSS_PATTERNS = [/<script\b[^>]*>/i, /javascript:/i, /onload\s*=/i, /onerror\s*=/i];
 const PATH_TRAVERSAL_PATTERNS = [/\.\.\//, /\.\.\\/, /\/etc\/passwd/i, /c:\\windows/i];
+
+function isValidIpFormat(ip: string): boolean {
+  if (/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) {
+    return ip.split(".").map(Number).every((o) => o >= 0 && o <= 255);
+  }
+  return /^[a-fA-F0-9:]{2,39}$/.test(ip) && ip.includes(":");
+}
+
+/**
+ * Resolves a trustworthy client IP from edge headers, preferring edge-set
+ * x-real-ip / x-vercel-ip and falling back to the rightmost valid hop in x-forwarded-for.
+ */
+export function resolveClientIp(headers: {
+  get: (name: string) => string | null | undefined;
+}): string {
+  const realIp = headers.get("x-real-ip")?.trim();
+  if (realIp && isValidIpFormat(realIp)) return realIp;
+
+  const vercelIp = headers.get("x-vercel-ip")?.trim();
+  if (vercelIp && isValidIpFormat(vercelIp)) return vercelIp;
+
+  const forwardedFor = headers.get("x-forwarded-for");
+  if (forwardedFor) {
+    const parts = forwardedFor.split(",").map((s) => s.trim());
+    for (let i = parts.length - 1; i >= 0; i--) {
+      if (isValidIpFormat(parts[i])) return parts[i];
+    }
+  }
+
+  return "127.0.0.1";
+}
 
 /**
  * Validates request payload size based on route type.

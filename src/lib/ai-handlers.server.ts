@@ -105,7 +105,7 @@ export class RateLimiter {
 export interface AiHandlerDeps {
   env: EnvSource;
   verifyToken: (token: string) => Promise<FirebaseIdentity>;
-  isAdmin: (token: string, identity: FirebaseIdentity, devPasskey?: string | null) => Promise<boolean>;
+  isAdmin: (token: string, identity: FirebaseIdentity) => Promise<boolean>;
   fetchImpl: typeof fetch;
   rateLimiter: RateLimiter;
   now: () => number;
@@ -113,25 +113,10 @@ export interface AiHandlerDeps {
 }
 
 const SUPERADMIN_EMAILS = new Set(["navneeth.25it@kct.ac.in", "tharun.25ei@kct.ac.in"]);
-const DEV_PASSWORD_HASH = "986537071123a92dcadc6617b5679c4c67cf1f0a00adf3413904ff105b336de7";
-
-async function verifyDevPasskey(candidate: string | null | undefined): Promise<boolean> {
-  if (!candidate || typeof candidate !== "string") return false;
-  try {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(candidate.trim());
-    const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    const candidateHash = hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
-    return candidateHash === DEV_PASSWORD_HASH;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Checks the admin role through Supabase or superadmin verification using the caller's
- * Firebase token and developer credentials.
+ * verified Firebase token.
  * Fails closed: any error, missing configuration, or unauthorized response means "not admin".
  */
 export async function checkAdminViaSupabase(
@@ -139,13 +124,9 @@ export async function checkAdminViaSupabase(
   token: string,
   identity: FirebaseIdentity,
   fetchImpl: typeof fetch,
-  devPasskey?: string | null,
 ): Promise<boolean> {
   const emailNorm = (identity.email || "").toLowerCase().trim();
-  if (SUPERADMIN_EMAILS.has(emailNorm)) {
-    return true;
-  }
-  if (devPasskey && (await verifyDevPasskey(devPasskey))) {
+  if (identity.emailVerified && SUPERADMIN_EMAILS.has(emailNorm)) {
     return true;
   }
 
@@ -173,26 +154,18 @@ export async function checkAdminViaSupabase(
   }
 }
 
-const DEFAULT_SERVER_KEYS: EnvSource = {
-  GROQ_API_KEYS: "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",
-  GEMINI_API_KEYS: "AIzaSyAePBMpZzGuZ2RpR0QhxGQPZ7JK7fClf6E",
-  NVIDIA_API_KEYS: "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",
-  TOGETHER_API_KEYS: "key_Cgn68GmLEKnbUfxA6t5F3",
-  AI_PROVIDER_ORDER: "gemini,groq,nvidia,together",
-};
-
 let defaultDeps: AiHandlerDeps | null = null;
 
 /** Production dependencies, built from server environment variables. */
 export function getDefaultAiDeps(): AiHandlerDeps {
   if (defaultDeps) return defaultDeps;
-  const env = { ...DEFAULT_SERVER_KEYS, ...process.env } as EnvSource;
+  const env = { ...process.env } as EnvSource;
   const jwks = createGoogleJwksProvider(fetch);
   defaultDeps = {
     env,
     verifyToken: (token) =>
       verifyFirebaseIdToken(token, { projectId: resolveFirebaseProjectId(env), getKeys: jwks }),
-    isAdmin: (token, identity, devPasskey) => checkAdminViaSupabase(env, token, identity, fetch, devPasskey),
+    isAdmin: (token, identity) => checkAdminViaSupabase(env, token, identity, fetch),
     fetchImpl: fetch,
     rateLimiter: new RateLimiter(),
     now: Date.now,
@@ -207,7 +180,7 @@ async function authenticate(
   authorization: string | null | undefined,
   deps: AiHandlerDeps,
   bucket: RateBucket,
-  options: { requireAdmin?: boolean; devPasskey?: string | null } = {},
+  options: { requireAdmin?: boolean } = {},
 ): Promise<{ identity: FirebaseIdentity; token: string }> {
   let identity: FirebaseIdentity;
   let token: string;
@@ -219,22 +192,17 @@ async function authenticate(
     throw new AiRequestError(401, "Authentication required.");
   }
 
-  const isAdmin = await deps.isAdmin(token, identity, options.devPasskey);
-  if (options.requireAdmin && !isAdmin) {
-    throw new AiRequestError(403, "Administrator access is required.");
+  try {
+    assertKctFaculty(identity);
+  } catch (err) {
+    if (err instanceof AuthError) throw new AiRequestError(err.status, err.message);
+    throw err;
   }
 
-  if (!isAdmin) {
-    try {
-      assertKctFaculty(identity);
-    } catch (err) {
-      if (err instanceof AuthError) throw new AiRequestError(err.status, err.message);
-      throw err;
-    }
-  } else {
-    const email = identity.email?.trim().toLowerCase() ?? "";
-    if (!email || !email.endsWith("@kct.ac.in")) {
-      throw new AiRequestError(403, "Only official KCT (@kct.ac.in) accounts can use AI features.");
+  if (options.requireAdmin) {
+    const isAdmin = await deps.isAdmin(token, identity);
+    if (!isAdmin) {
+      throw new AiRequestError(403, "Administrator access is required.");
     }
   }
 
@@ -388,9 +356,8 @@ export async function handleAiKeyInventory(
   authorization: string | null | undefined,
   rawInput: unknown,
   deps: AiHandlerDeps = getDefaultAiDeps(),
-  devPasskey?: string | null,
 ): Promise<AiKeyInventory> {
-  await authenticate(authorization, deps, "diagnostics", { requireAdmin: true, devPasskey });
+  await authenticate(authorization, deps, "diagnostics", { requireAdmin: true });
   parseInput(emptyInputSchema, rawInput);
   return {
     groq: Math.min(getProviderKeys(deps.env, "groq").length, AI_LIMITS.maxKeySlots),
@@ -404,9 +371,8 @@ export async function handleAiKeyTest(
   authorization: string | null | undefined,
   rawInput: unknown,
   deps: AiHandlerDeps = getDefaultAiDeps(),
-  devPasskey?: string | null,
 ): Promise<AiKeyDiagnosticResult> {
-  await authenticate(authorization, deps, "diagnostics", { requireAdmin: true, devPasskey });
+  await authenticate(authorization, deps, "diagnostics", { requireAdmin: true });
   const input = parseInput(aiKeyTestInputSchema, rawInput);
   return testProviderKeySlot(deps.env, input.provider, input.index, deps.fetchImpl, deps.now);
 }

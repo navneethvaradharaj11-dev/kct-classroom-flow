@@ -4,8 +4,9 @@ import { getRules, loadRules } from "./kct-shield/src/rules";
 import { evaluateBehavioralAnomaly } from "./src/lib/ml-anomaly-detector";
 import { getSecurityHeaders } from "./src/lib/security-headers";
 import { isAllowedOrigin, getCorsHeaders, handleCorsPreflight } from "./src/lib/cors-policy";
-import { validatePayloadSize, validateInputThreats } from "./src/lib/request-validator";
+import { validatePayloadSize, validateInputThreats, resolveClientIp } from "./src/lib/request-validator";
 import { recordWafTelemetryEvent, type WafTelemetryEvent } from "./src/lib/waf-telemetry";
+import { dispatchAlert } from "./src/lib/alerts.server";
 import { waitUntil } from "@vercel/functions";
 
 export const config = {
@@ -52,6 +53,27 @@ function dispatchTelemetry(event: WafTelemetryEvent) {
     // Isolated fallback: never throw or block request execution
     recordWafTelemetryEvent(event).catch(() => {});
   }
+
+  if (event.action === "BLOCK" && event.score >= 85) {
+    const alertPromise = dispatchAlert(
+      {
+        severity: "warning",
+        category: "waf_critical",
+        title: `High-severity WAF block on ${event.method ?? "REQ"} ${event.path}`,
+        details: {
+          score: event.score,
+          rules: event.rules ?? [],
+          incidentId: event.incidentId,
+        },
+      },
+      `waf_critical:${event.path}`,
+    );
+    try {
+      waitUntil(alertPromise);
+    } catch {
+      alertPromise.catch(() => {});
+    }
+  }
 }
 
 export default async function middleware(req: Request) {
@@ -62,7 +84,7 @@ export default async function middleware(req: Request) {
   const headers = req.headers;
   const origin = headers.get("origin");
 
-  const clientIp = headers.get("x-forwarded-for") || "127.0.0.1";
+  const clientIp = resolveClientIp(headers);
   const isEmbedRoute = path.startsWith("/embed/");
 
   // 1. CORS Preflight & Origin Handling
@@ -119,6 +141,7 @@ export default async function middleware(req: Request) {
         status: 413,
         headers: {
           "Content-Type": "application/json",
+          "Cache-Control": "no-store",
           ...corsHeaders,
           ...securityHeaders,
         },
@@ -156,6 +179,7 @@ export default async function middleware(req: Request) {
       status: 403,
       headers: {
         "Content-Type": "text/html",
+        "Cache-Control": "no-store",
         ...corsHeaders,
         ...securityHeaders,
       },
@@ -193,6 +217,7 @@ export default async function middleware(req: Request) {
       headers: {
         "Content-Type": "text/html",
         "Retry-After": "60",
+        "Cache-Control": "no-store",
         ...corsHeaders,
         ...securityHeaders,
       },
@@ -242,6 +267,7 @@ export default async function middleware(req: Request) {
       status: 403,
       headers: {
         "Content-Type": "text/html",
+        "Cache-Control": "no-store",
         ...corsHeaders,
         ...securityHeaders,
       },
