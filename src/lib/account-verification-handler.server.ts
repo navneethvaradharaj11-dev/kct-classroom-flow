@@ -127,10 +127,40 @@ async function runWithSupabaseFallback<T>(
   fn: (db: ReturnType<typeof createBearerSupabaseClient>) => Promise<{ data: T; error: { message: string } | null }>,
 ): Promise<T> {
   const env = process.env as Record<string, string | undefined>;
-  if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+  const metaEnv = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
+  const adminUrl = sanitizeHeaderValue(
+    env.SUPABASE_URL || env.VITE_SUPABASE_URL || metaEnv.VITE_SUPABASE_URL || "",
+  );
+  const serviceKey = sanitizeHeaderValue(env.SUPABASE_SERVICE_ROLE_KEY || "");
+
+  if (adminUrl && serviceKey) {
     try {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const res = await fn(supabaseAdmin as unknown as ReturnType<typeof createBearerSupabaseClient>);
+      const adminClient = createClient<Database>(adminUrl, serviceKey, {
+        global: {
+          fetch: (input, init) => {
+            const headers = new Headers(
+              typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined,
+            );
+            if (init?.headers) {
+              new Headers(init.headers).forEach((value, k) => headers.set(k, value));
+            }
+            if (
+              (serviceKey.startsWith("sb_secret_") || serviceKey.startsWith("sb_publishable_")) &&
+              headers.get("Authorization") === `Bearer ${serviceKey}`
+            ) {
+              headers.delete("Authorization");
+            }
+            headers.set("apikey", serviceKey);
+            return fetch(input, { ...init, headers });
+          },
+        },
+        auth: {
+          storage: undefined,
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      });
+      const res = await fn(adminClient as unknown as ReturnType<typeof createBearerSupabaseClient>);
       if (!res.error) return res.data;
     } catch {
       // Fall through to bearer-authenticated client
