@@ -1,9 +1,11 @@
 /**
  * account-verification-handler.server.ts
  * Server-only handler for reading and persisting institutional account verification
- * in Supabase using supabaseAdmin after cryptographic Firebase ID token verification.
+ * in Supabase after cryptographic Firebase ID token verification.
  */
 
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 import {
   AuthError,
   createGoogleJwksProvider,
@@ -23,6 +25,8 @@ export class VerificationRequestError extends Error {
     this.status = status;
   }
 }
+
+const SUPERADMIN_EMAILS = new Set(["navneeth.25it@kct.ac.in", "tharun.25ei@kct.ac.in"]);
 
 function isKctInstitutionalIdentity(identity: FirebaseIdentity): boolean {
   const email = (identity.email ?? "").trim().toLowerCase();
@@ -63,8 +67,6 @@ async function verifyCaller(authorization: string | null | undefined): Promise<{
   return { identity, token };
 }
 
-const SUPERADMIN_EMAILS = new Set(["navneeth.25it@kct.ac.in", "tharun.25ei@kct.ac.in"]);
-
 async function isAuthorizedAdmin(
   token: string,
   identity: FirebaseIdentity,
@@ -77,6 +79,34 @@ async function isAuthorizedAdmin(
   return checkAdminViaSupabase(env, token, identity, fetch);
 }
 
+async function getSupabaseClientForVerification(token: string) {
+  const env = process.env as Record<string, string | undefined>;
+  if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    return supabaseAdmin;
+  }
+
+  const url = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || "").trim();
+  const key = (env.SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_PUBLISHABLE_KEY || "").trim();
+  if (!url || !key) {
+    throw new VerificationRequestError(500, "Supabase is not configured on the server.");
+  }
+
+  return createClient<Database>(url, key, {
+    global: {
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${token}`,
+      },
+    },
+    auth: {
+      storage: undefined,
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+}
+
 export async function handleGetAccountVerifications(
   authorization: string | null | undefined,
   input: { uid?: string } = {},
@@ -85,8 +115,8 @@ export async function handleGetAccountVerifications(
   const isAdmin = await isAuthorizedAdmin(token, identity);
   const targetUid = isAdmin ? input.uid : identity.uid;
 
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const query = supabaseAdmin
+  const db = await getSupabaseClientForVerification(token);
+  const query = db
     .from("account_verifications")
     .select("uid, email, verified, verified_at, verified_by, source");
 
@@ -125,9 +155,9 @@ export async function handleSetAccountVerification(
     throw new VerificationRequestError(400, "Target user ID is required.");
   }
 
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const db = await getSupabaseClientForVerification(token);
   if (input.verified) {
-    const { error } = await supabaseAdmin.from("account_verifications").upsert({
+    const { error } = await db.from("account_verifications").upsert({
       uid,
       email: (input.email ?? "").trim().toLowerCase(),
       verified: true,
@@ -137,7 +167,7 @@ export async function handleSetAccountVerification(
     });
     if (error) throw new VerificationRequestError(500, error.message);
   } else {
-    const { error } = await supabaseAdmin.from("account_verifications").delete().eq("uid", uid);
+    const { error } = await db.from("account_verifications").delete().eq("uid", uid);
     if (error) throw new VerificationRequestError(500, error.message);
   }
 

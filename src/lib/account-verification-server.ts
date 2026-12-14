@@ -41,7 +41,12 @@ export const setAccountVerificationServerFn = createServerFn({ method: "POST" })
         setResponseStatus(err.status);
         throw new Error(err.message);
       }
+      const { logServerEvent, resolveRequestId } = await import("./server-logger.server");
+      logServerEvent("error", "verification.update_unexpected_failure", {
+        requestId: resolveRequestId(getRequestHeader),
+        error: err,
+      });
       setResponseStatus(500);
-      throw new Error("Failed to update account verification status.");
+      throw new Error(err instanceof Error ? err.message : "Failed to update account verification status.");
     }
   });
