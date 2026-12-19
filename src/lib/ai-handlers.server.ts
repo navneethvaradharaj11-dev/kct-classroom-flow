@@ -195,8 +195,21 @@ async function authenticate(
   try {
     assertKctFaculty(identity);
   } catch (err) {
-    if (err instanceof AuthError) throw new AiRequestError(err.status, err.message);
-    throw err;
+    // Institutional SSO (microsoft.com / google.com) already verifies @kct.ac.in mailbox ownership,
+    // even when Firebase omits email_verified=true on Microsoft Entra ID tokens.
+    const firebaseClaim = identity.claims?.firebase as { sign_in_provider?: unknown } | undefined;
+    const provider =
+      typeof firebaseClaim?.sign_in_provider === "string"
+        ? firebaseClaim.sign_in_provider.toLowerCase()
+        : "";
+    const email = (identity.email ?? "").trim().toLowerCase();
+    const isInstitutionalSso =
+      /^[^@\s]+@kct\.ac\.in$/.test(email) && provider === "microsoft.com";
+
+    if (!isInstitutionalSso) {
+      if (err instanceof AuthError) throw new AiRequestError(err.status, err.message);
+      throw err;
+    }
   }
 
   if (options.requireAdmin) {

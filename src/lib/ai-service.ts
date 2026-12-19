@@ -69,6 +69,13 @@ export async function generateQuestionsFromText(
     } catch (serverErr: unknown) {
       const message = serverErr instanceof Error ? serverErr.message : "unavailable";
       console.warn("Server-side AI question generation notice:", message);
+      if (typeof window !== "undefined") {
+        import("sonner")
+          .then(({ toast }) =>
+            toast.warning(`AI server unavailable (${message}) — using basic offline generator.`),
+          )
+          .catch(() => {});
+      }
     }
   }
 

@@ -150,7 +150,12 @@ export default async function middleware(req: Request) {
   }
 
   // 3. Request Input Validation (XSS, SQLi, Path Traversal)
-  const threatCheck = validateInputThreats(path, queryString, body);
+  // Skip raw-body threat regexes on /_serverFn/ RPCs: those carry uploaded lecture text
+  // (code snippets, SQL examples, prose) and are strictly verified by Firebase JWT + Zod schemas.
+  const isServerFnRpc = path.startsWith("/_serverFn/");
+  const threatCheck = isServerFnRpc
+    ? { isValid: true, status: 200, sanitizedPath: path }
+    : validateInputThreats(path, queryString, body);
   if (!threatCheck.isValid) {
     const matchedRules =
       threatCheck.rules && threatCheck.rules.length > 0
@@ -225,7 +230,9 @@ export default async function middleware(req: Request) {
   }
 
   // 5. Static Rule-Based WAF Inspection
-  const staticInspection = inspectRequest(path, queryString, headers, body, bodySize);
+  const staticInspection = isServerFnRpc
+    ? { triggeredRules: [] as string[], score: 0, action: "ALLOW" as const }
+    : inspectRequest(path, queryString, headers, body, bodySize);
 
   // 6. Dynamic ML Behavioral Anomaly Detection Layer
   const mlAssessment = evaluateBehavioralAnomaly({
