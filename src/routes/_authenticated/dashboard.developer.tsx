@@ -1874,6 +1874,22 @@ function DeveloperDashboard() {
       )
       .on(
         "postgres_changes",
+        { event: "INSERT", schema: "public", table: "developer_access_logs" },
+        (payload) => {
+          const al = payload.new as FailedAttemptRecord;
+          addAuditLog(
+            `Failed developer login attempt from ${al?.client_environment || "Unknown Device"}`,
+            "AUTH",
+            "warn",
+          );
+          setFailedAttempts((prev) =>
+            prev.some((existing) => existing.id === al.id) ? prev : [al, ...prev],
+          );
+          toast.warning("Failed developer login attempt detected!");
+        },
+      )
+      .on(
+        "postgres_changes",
         { event: "INSERT", schema: "public", table: "responses" },
         (payload) => {
           const r = payload.new as ResponseRow;

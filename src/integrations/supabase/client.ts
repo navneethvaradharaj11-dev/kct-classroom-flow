@@ -49,6 +49,9 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
     if (typeof window !== "undefined") {
       try {
         const { auth } = await import("@/lib/firebase");
+        if (!auth.currentUser && typeof auth.authStateReady === "function") {
+          await auth.authStateReady();
+        }
         const token = await auth.currentUser?.getIdToken();
         if (token) {
           headers.set("Authorization", `Bearer ${sanitizeHeaderValue(token)}`);
