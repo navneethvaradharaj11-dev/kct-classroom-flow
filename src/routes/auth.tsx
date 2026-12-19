@@ -108,21 +108,24 @@ function AuthPage() {
       toast.error("Database sync failed: " + error.message);
     }
     let currentRole = "faculty";
-    const { data: roleExists } = await supabase
+    const { data: userRoles } = await supabase
       .from("user_roles")
       .select("role")
-      .eq("user_id", user.uid)
-      .maybeSingle();
-    if (!roleExists) {
-      const { error: roleErr } = await supabase.from("user_roles").insert({
-        user_id: user.uid,
-        role: "faculty",
-      });
+      .eq("user_id", user.uid);
+    if (!userRoles || userRoles.length === 0) {
+      const { error: roleErr } = await supabase
+        .from("user_roles")
+        .upsert(
+          { user_id: user.uid, role: "faculty" },
+          { onConflict: "user_id,role", ignoreDuplicates: true },
+        );
       if (roleErr) {
         console.error("Failed to sync user role in database:", roleErr);
       }
+    } else if (userRoles.some((r) => r.role === "admin")) {
+      currentRole = "admin";
     } else {
-      currentRole = roleExists.role;
+      currentRole = userRoles[0].role;
     }
     // Record login entry in login_logs
     await logUserLogin({ uid: user.uid, email: user.email }, currentRole);

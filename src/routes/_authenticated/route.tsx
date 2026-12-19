@@ -49,14 +49,15 @@ function AuthenticatedLayout() {
         // Resolve existing role and ensure session log exists without duplicating
         let currentRole = "faculty";
         try {
-          const { data: roleData } = await supabase
+          const { data: roleRows } = await supabase
             .from("user_roles")
             .select("role")
-            .eq("user_id", user.uid)
-            .maybeSingle();
+            .eq("user_id", user.uid);
 
-          if (roleData?.role) {
-            currentRole = roleData.role;
+          if (roleRows && roleRows.length > 0) {
+            currentRole = roleRows.some((r) => r.role === "admin")
+              ? "admin"
+              : roleRows[0].role;
           }
         } catch (roleErr) {
           console.warn("Could not resolve role during session restoration:", roleErr);

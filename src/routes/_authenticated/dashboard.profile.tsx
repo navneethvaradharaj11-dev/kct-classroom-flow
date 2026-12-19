@@ -155,15 +155,17 @@ function ProfilePage() {
       setAvatarUrl(user.photoURL);
     }
 
-    // 2. Get user role
-    const { data: userRole } = await supabase
+    // 2. Get user role (prefer admin if multiple roles exist)
+    const { data: userRoles } = await supabase
       .from("user_roles")
       .select("role")
-      .eq("user_id", user.uid)
-      .maybeSingle();
+      .eq("user_id", user.uid);
 
-    if (userRole?.role) {
-      setRole(userRole.role.charAt(0).toUpperCase() + userRole.role.slice(1));
+    if (userRoles && userRoles.length > 0) {
+      const resolvedRole = userRoles.some((r) => r.role === "admin")
+        ? "admin"
+        : userRoles[0].role;
+      setRole(resolvedRole.charAt(0).toUpperCase() + resolvedRole.slice(1));
     }
 
     // 3. Get total sessions created
