@@ -74,28 +74,32 @@ export async function checkDeveloperAccess(): Promise<DeveloperAccessDecision> {
   }
 
   let isAdmin: boolean | null = null;
-  try {
-    const { data, error } = await supabase
+  const queryAdminRole = async () =>
+    supabase
       .from("user_roles")
       .select("role")
       .eq("user_id", user.uid)
       .eq("role", "admin")
       .maybeSingle();
 
+  try {
+    let { data, error } = await queryAdminRole();
+
     if (error) {
       const errStr = (error.message || "").toLowerCase();
-      if (
+      const isFutureJwt =
         errStr.includes("issued at future") ||
         errStr.includes("not yet valid") ||
-        (errStr.includes("jwt") && errStr.includes("future"))
-      ) {
-        console.warn(
-          "[developer-access] JWT timestamp verification failed ('JWT issued at future'). " +
-            "Your system clock may be drifting behind network time. Please synchronize device time with NTP.",
-        );
-      } else {
-        console.warn("[developer-access] Supabase role verification failed:", error.message);
+        (errStr.includes("jwt") && errStr.includes("future"));
+
+      if (isFutureJwt) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        ({ data, error } = await queryAdminRole());
       }
+    }
+
+    if (error) {
+      console.warn("[developer-access] Supabase role verification failed:", error.message);
       isAdmin = null;
     } else {
       isAdmin = !!data;

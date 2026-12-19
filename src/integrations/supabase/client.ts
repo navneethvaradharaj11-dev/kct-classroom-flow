@@ -61,7 +61,19 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
       }
     }
 
-    return fetch(input, { ...init, headers });
+    const response = await fetch(input, { ...init, headers });
+
+    // Firebase JWT `iat` can occasionally lead Supabase's clock by 1–2s immediately after sign-in.
+    // Wait briefly and retry once when PostgREST rejects with "JWT issued at future".
+    if (typeof window !== "undefined" && response.status === 401) {
+      const errText = (await response.clone().text()).toLowerCase();
+      if (errText.includes("issued at future") || errText.includes("not yet valid")) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        return fetch(input, { ...init, headers });
+      }
+    }
+
+    return response;
   };
 }
 
