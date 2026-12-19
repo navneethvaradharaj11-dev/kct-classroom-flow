@@ -176,8 +176,8 @@ export async function extractTextFromDocument(
     throw new Error("Could not extract readable text from this file.");
   }
 
-  if (text.length > 8000) {
-    text = text.slice(0, 8000) + "\n\n[Document truncated for processing...]";
+  if (text.length > 24000) {
+    text = text.slice(0, 24000) + "\n\n[Document truncated for processing...]";
   }
 
   return text;

@@ -243,7 +243,7 @@ export async function handleGenerateQuestions(
   try {
     const { questions, success } = await runCompletionFailover(
       buildCandidates(deps.env),
-      { messages: [{ role: "user", content: prompt }], temperature: 0.4, maxTokens: 2048 },
+      { messages: [{ role: "user", content: prompt }], temperature: 0.15, maxTokens: 3072 },
       {
         fetchImpl: deps.fetchImpl,
         perAttemptTimeoutMs: 25_000,
