@@ -184,7 +184,7 @@ export function ChatBot() {
       } finally {
         setLoading(false);
       }
-    }, 150);
+    }, 3000);
   };
 
   const handleSend = (e?: React.FormEvent) => {
@@ -245,6 +245,15 @@ export function ChatBot() {
               </div>
             </div>
             <div className="flex items-center gap-1">
+              <a
+                href="/kct-pulse-knowledge-base.docx"
+                download="KCT_PULSE_Knowledge_Base.docx"
+                title="Download full Knowledge Base (.docx)"
+                aria-label="Download full Knowledge Base Word document"
+                className="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition cursor-pointer"
+              >
+                <BookOpen className="h-4 w-4" />
+              </a>
               <button
                 onClick={resetConversation}
                 title="Clear conversation"
@@ -361,7 +370,7 @@ export function ChatBot() {
                   <Bot className="h-3.5 w-3.5" />
                 </div>
                 <div className="p-2.5 rounded-2xl bg-card border border-border/50 text-muted-foreground rounded-tl-none flex items-center gap-1.5">
-                  <Loader2 className="h-3 w-3 animate-spin text-primary" /> Searching repository knowledge...
+                  <Loader2 className="h-3 w-3 animate-spin text-primary" /> Analyzing knowledge base...
                 </div>
               </div>
             )}

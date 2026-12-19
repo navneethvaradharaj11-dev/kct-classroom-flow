@@ -64,6 +64,7 @@ export function AIGenerateDialog({
 
   // Step 2/3 — results state
   const [generatedQuestions, setGeneratedQuestions] = useState<GeneratedQuestion[]>([]);
+  const [statusMessage, setStatusMessage] = useState<string>("");
   const [savingAll, setSavingAll] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -81,6 +82,7 @@ export function AIGenerateDialog({
     setStep("upload");
     setDocFile(null);
     setGeneratedQuestions([]);
+    setStatusMessage("");
     setSavingAll(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
@@ -102,8 +104,10 @@ export function AIGenerateDialog({
     }
 
     setStep("generating");
+    setStatusMessage("Validating and reading document...");
     try {
-      const text = await extractTextFromDocument(docFile);
+      const text = await extractTextFromDocument(docFile, (msg) => setStatusMessage(msg));
+      setStatusMessage(`Generating ${numQuestions} questions with KCT PULSE AI...`);
       const questions = await generateQuestionsFromText({
         text,
         count: numQuestions,
@@ -210,7 +214,7 @@ export function AIGenerateDialog({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".pdf,.docx,.txt,.md"
+                  accept=".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp"
                   className="hidden"
                   onChange={(e) => setDocFile(e.target.files?.[0] ?? null)}
                 />
@@ -230,7 +234,7 @@ export function AIGenerateDialog({
                     <div className="text-center">
                       <div className="font-medium text-sm">Click to upload a document</div>
                       <div className="text-xs text-muted-foreground mt-1">
-                        PDF, DOCX, or TXT — max 5 MB
+                        PDF (with free OCR), DOCX, TXT, or Image (PNG/JPG/WEBP) — max 10 MB
                       </div>
                     </div>
                   </>
@@ -303,7 +307,7 @@ export function AIGenerateDialog({
             <div className="text-center space-y-1">
               <div className="font-semibold text-lg">AI is reading your document...</div>
               <div className="text-sm text-muted-foreground">
-                Generating {numQuestions} questions with the secure KCT PULSE AI service
+                {statusMessage || `Generating ${numQuestions} questions with the secure KCT PULSE AI service`}
               </div>
               <div className="text-xs text-muted-foreground mt-2">This may take 10–30 seconds</div>
             </div>
