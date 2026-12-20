@@ -1249,6 +1249,69 @@ function DeveloperDashboard() {
     });
   };
 
+  // Load all rows from a Supabase table in 1000-row pages (bypasses PostgREST default cap)
+  const fetchAllRows = async <T,>(
+    table: "sessions" | "questions" | "participants" | "responses" | "profiles",
+    selectCols: string,
+    orderCol: string,
+    maxPages = 200,
+  ): Promise<T[]> => {
+    const pageSize = 1000;
+    const { count, error: countErr } = await (supabase.from(table) as any).select("id", {
+      count: "exact",
+      head: true,
+    });
+
+    // If count succeeds, fetch pages in parallel batches for speed
+    if (!countErr && typeof count === "number") {
+      const totalPages = Math.min(Math.ceil(count / pageSize), maxPages);
+      if (totalPages === 0) return [];
+      const all: T[] = [];
+      const batchSize = 5;
+      for (let start = 0; start < totalPages; start += batchSize) {
+        const end = Math.min(start + batchSize, totalPages);
+        const batch = await Promise.all(
+          Array.from({ length: end - start }, (_, idx) => {
+            const page = start + idx;
+            const from = page * pageSize;
+            const to = from + pageSize - 1;
+            return (supabase.from(table) as any)
+              .select(selectCols)
+              .order(orderCol, { ascending: false })
+              .range(from, to);
+          }),
+        );
+        for (const res of batch) {
+          if (res.error) {
+            console.warn(`[DeveloperTelemetry] Paginated fetch error on ${table}:`, res.error.message);
+            continue;
+          }
+          if (Array.isArray(res.data)) all.push(...(res.data as T[]));
+        }
+      }
+      return all;
+    }
+
+    // Fallback: sequential pagination when head count is unavailable
+    const all: T[] = [];
+    for (let page = 0; page < maxPages; page++) {
+      const from = page * pageSize;
+      const to = from + pageSize - 1;
+      const { data, error } = await (supabase.from(table) as any)
+        .select(selectCols)
+        .order(orderCol, { ascending: false })
+        .range(from, to);
+      if (error) {
+        console.warn(`[DeveloperTelemetry] Paginated fetch error on ${table} (page ${page}):`, error.message);
+        break;
+      }
+      const rows = (data as T[]) || [];
+      all.push(...rows);
+      if (rows.length < pageSize) break;
+    }
+    return all;
+  };
+
   // Load All System Analytics & Records
   const loadData = async (triggerOrPasskey?: unknown) => {
     setLoading(true);
@@ -1256,29 +1319,29 @@ function DeveloperDashboard() {
     const activePasskey =
       typeof triggerOrPasskey === "string" ? getActivePasskey(triggerOrPasskey) : getActivePasskey();
     try {
-      // 1. Fetch Sessions
-      const { data: sData } = await supabase
-        .from("sessions")
-        .select("id,title,code,status,creator_id,created_at,current_question_id,expires_at")
-        .order("created_at", { ascending: false });
-
-      // 2. Fetch Questions
-      const { data: qData } = await supabase
-        .from("questions")
-        .select("id,session_id,type,title,options,correct_answer,image_url,created_at")
-        .order("created_at", { ascending: false });
-
-      // 3. Fetch Participants
-      const { data: pData } = await supabase
-        .from("participants")
-        .select("id,session_id,name,joined_at")
-        .order("joined_at", { ascending: false });
-
-      // 4. Fetch Responses
-      const { data: rData } = await supabase
-        .from("responses")
-        .select("id,question_id,participant_id,answer,created_at,image_url")
-        .order("created_at", { ascending: false });
+      // 1-4. Fetch ALL rows in parallel using 1000-row pagination (avoids PostgREST 1,000-row truncation)
+      const [sData, qData, pData, rData] = await Promise.all([
+        fetchAllRows<SessionRow>(
+          "sessions",
+          "id,title,code,status,creator_id,created_at,current_question_id,expires_at",
+          "created_at",
+        ),
+        fetchAllRows<QuestionRow>(
+          "questions",
+          "id,session_id,type,title,options,correct_answer,image_url,created_at",
+          "created_at",
+        ),
+        fetchAllRows<ParticipantRow>(
+          "participants",
+          "id,session_id,name,joined_at",
+          "joined_at",
+        ),
+        fetchAllRows<ResponseRow>(
+          "responses",
+          "id,question_id,participant_id,answer,created_at,image_url",
+          "created_at",
+        ),
+      ]);
 
       // 5. Fetch Profiles & Account Verifications
       await fetchAccountVerificationFromDb();
@@ -1295,11 +1358,11 @@ function DeveloperDashboard() {
           if (rpcErr) {
             console.warn("[DeveloperTelemetry] RPC load notice, falling back:", rpcErr.message);
           }
-          const { data: directProf } = await supabase
-            .from("profiles")
-            .select("id,full_name,email,avatar_url,created_at")
-            .order("created_at", { ascending: false });
-          profRows = (directProf as ProfileRow[]) || [];
+          profRows = await fetchAllRows<ProfileRow>(
+            "profiles",
+            "id,full_name,email,avatar_url,created_at",
+            "created_at",
+          );
         }
       } catch (err) {
         console.warn("[DeveloperTelemetry] Error loading profiles:", err);
