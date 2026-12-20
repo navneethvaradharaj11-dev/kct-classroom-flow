@@ -1911,6 +1911,43 @@ function DeveloperDashboard() {
     };
   }, [isAuthenticated]);
 
+  // Pre-indexed O(1) maps for instant lookups inside render loops and helpers
+  const profileById = useMemo(() => {
+    const map = new Map<string, ProfileRow>();
+    for (const p of profiles) map.set(p.id, p);
+    return map;
+  }, [profiles]);
+
+  const loginEmailByUserId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const l of loginLogs) {
+      if (l.user_id && l.email && l.email.trim() && !map.has(l.user_id)) {
+        map.set(l.user_id, l.email.trim());
+      }
+    }
+    return map;
+  }, [loginLogs]);
+
+  const participantsBySession = useMemo(() => {
+    const map = new Map<string, ParticipantRow[]>();
+    for (const p of participants) {
+      const list = map.get(p.session_id);
+      if (list) list.push(p);
+      else map.set(p.session_id, [p]);
+    }
+    return map;
+  }, [participants]);
+
+  const questionsBySession = useMemo(() => {
+    const map = new Map<string, QuestionRow[]>();
+    for (const q of questions) {
+      const list = map.get(q.session_id);
+      if (list) list.push(q);
+      else map.set(q.session_id, [q]);
+    }
+    return map;
+  }, [questions]);
+
   // Map Profile Helper
   const getFacultyInfo = (creatorId?: string | null) => {
     if (!creatorId) {
@@ -1930,8 +1967,8 @@ function DeveloperDashboard() {
       };
     }
 
-    // 1. Check Profiles table (exact full Firebase UID match)
-    const prof = profiles.find((p) => p.id === creatorId);
+    // 1. Check Profiles table (exact full Firebase UID match, O(1))
+    const prof = profileById.get(creatorId);
     if (prof) {
       const email = prof.email && prof.email.trim() ? prof.email.trim() : null;
       const name = formatDisplayName(prof.full_name, email, creatorId);
@@ -1941,12 +1978,11 @@ function DeveloperDashboard() {
       };
     }
 
-    // 2. Check Login Logs table
-    const logMatch = loginLogs.find((l) => l.user_id === creatorId);
-    if (logMatch && logMatch.email && logMatch.email.trim()) {
-      const email = logMatch.email.trim();
-      const name = formatDisplayName(null, email, creatorId);
-      return { name, email };
+    // 2. Check Login Logs table (O(1))
+    const logEmail = loginEmailByUserId.get(creatorId);
+    if (logEmail) {
+      const name = formatDisplayName(null, logEmail, creatorId);
+      return { name, email: logEmail };
     }
 
     // 3. Check Current Logged In Firebase User
@@ -1971,14 +2007,14 @@ function DeveloperDashboard() {
     };
   };
 
-  // Map Session Participants Helper
+  // Map Session Participants Helper (O(1))
   const getSessionParticipants = (sessionId: string) => {
-    return participants.filter((p) => p.session_id === sessionId);
+    return participantsBySession.get(sessionId) || [];
   };
 
-  // Map Session Questions Helper
+  // Map Session Questions Helper (O(1))
   const getSessionQuestions = (sessionId: string) => {
-    return questions.filter((q) => q.session_id === sessionId);
+    return questionsBySession.get(sessionId) || [];
   };
 
   // Filter Data by Timeframe (1D, 7D, 30D, ALL, CUSTOM)
@@ -4034,7 +4070,7 @@ function DeveloperDashboard() {
                         </td>
                       </tr>
                     ) : (
-                      searchedSessions.map((s) => {
+                      searchedSessions.slice(0, 100).map((s) => {
                         const faculty = getFacultyInfo(s.creator_id);
                         const sessParts = getSessionParticipants(s.id);
                         const sessQs = getSessionQuestions(s.id);
@@ -5112,8 +5148,8 @@ function DeveloperDashboard() {
                         </td>
                       </tr>
                     ) : (
-                      searchedQuestions.map((q) => {
-                        const parentSession = sessions.find((s) => s.id === q.session_id);
+                      searchedQuestions.slice(0, 100).map((q) => {
+                        const parentSession = sessionById.get(q.session_id);
                         const faculty = parentSession
                           ? getFacultyInfo(parentSession.creator_id)
                           : { name: "Faculty", email: "" };
@@ -5282,10 +5318,10 @@ function DeveloperDashboard() {
                         No submissions found matching "{searchQuery}".
                       </div>
                     ) : (
-                      searchedResponses.map((r) => {
-                        const part = participants.find((p) => p.id === r.participant_id);
-                        const qItem = questions.find((q) => q.id === r.question_id);
-                        const sItem = qItem ? sessions.find((s) => s.id === qItem.session_id) : null;
+                      searchedResponses.slice(0, 100).map((r) => {
+                        const part = participantById.get(r.participant_id);
+                        const qItem = questionById.get(r.question_id);
+                        const sItem = qItem ? sessionById.get(qItem.session_id) : undefined;
                         const fac = sItem ? getFacultyInfo(sItem.creator_id) : null;
 
                         return (
