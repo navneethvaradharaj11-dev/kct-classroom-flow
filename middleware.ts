@@ -10,7 +10,6 @@ import { dispatchAlert } from "./src/lib/alerts.server";
 import { waitUntil } from "@vercel/functions";
 
 export const config = {
-  runtime: "nodejs",
   // Run middleware on all paths except static assets
   matcher: "/((?!node_modules|@|favicon.ico|_next|assets).*)",
 };
