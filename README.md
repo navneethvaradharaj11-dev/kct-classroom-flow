@@ -144,14 +144,13 @@ KCT PULSE integrates a resilient, verified runtime failover AI pipeline (`src/li
 
 ```mermaid
 graph LR
-    User[Faculty Request] --> Primary["NVIDIA NIM (nemotron-3.5-lightning-30b)"]
+    User[Faculty Request] --> Primary["Google Gemini (gemini-2.5-flash)"]
     Primary -->|On Rate Limit / 429| Fallback1["Groq (openai/gpt-oss-120b)"]
-    Fallback1 -->|On Error / 5xx| Fallback2["Google Gemini (gemini-2.5-flash)"]
-    Fallback2 -->|On Fallback| Fallback3["Together AI"]
-    Fallback3 --> Result[Structured JSON Question Bank]
+    Fallback1 -->|On Error / 5xx| Fallback2["NVIDIA NIM (nemotron-3.5-lightning-30b)"]
+    Fallback2 --> Result[Structured JSON Question Bank]
 ```
 
-- **4 Active Verified Providers:** Google Gemini (`gemini-2.5-flash`), Groq (`openai/gpt-oss-120b`), NVIDIA NIM (`nvidia/nemotron-3.5-lightning-30b-a3b`), and Together AI with automated health checking and real-time round-robin failover.
+- **3 Active Verified Providers:** Google Gemini (`gemini-2.5-flash`), Groq (`openai/gpt-oss-120b`), and NVIDIA NIM (`nvidia/nemotron-3.5-lightning-30b-a3b`) with automated health checking and real-time round-robin failover.
 - **AI Question Generator:** Auto-generates high-level Bloom's Taxonomy questions across four complexity levels with automated distractors from course PDF/DOCX uploads.
 
 ### 📚 Local Repository Knowledge-Based Chatbot (`<ChatBot />`)
@@ -332,12 +331,10 @@ VITE_FIREBASE_APP_ID="1:123456789:web:abcdef"
 #   - Gemini: gemini-2.5-flash
 #   - Groq: openai/gpt-oss-120b
 #   - NVIDIA: nvidia/nemotron-3.5-lightning-30b-a3b
-#   - Together: togethercomputer/llama-2-70b-chat
 GROQ_API_KEYS="gsk_..."
 GEMINI_API_KEYS="AIzaSy..."
 NVIDIA_API_KEYS="nvapi-..."
-TOGETHER_API_KEYS="key_..."
-AI_PROVIDER_ORDER="nvidia,groq,gemini,together"   # optional custom failover sequence
+AI_PROVIDER_ORDER="gemini,groq,nvidia"   # optional custom failover sequence
 FIREBASE_PROJECT_ID="kct-classroom-flow"           # used to verify Firebase ID tokens
 ```
 

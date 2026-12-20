@@ -51,7 +51,7 @@ export const conversationalGreetingsKnowledge: KnowledgeItem[] = [
       "1. 🚀 Instant Answers: Real-time assistance on hosting lectures, question authoring, student join workflows, and reports.\n" +
       "2. 🧠 Classroom Intelligence: Explaining engagement scoring formulas, concept error clustering, and weak topic detection.\n" +
       "3. 🔒 Security & Integrity: Explaining exam lock-down modes, tab-switch tracking, fullscreen enforcement, and KCT SHIELD WAF.\n" +
-      "4. 🤖 Multi-Provider AI: Guiding automated question generation powered by NVIDIA NIM, Groq, Google Gemini, and Together AI.\n" +
+      "4. 🤖 Multi-Provider AI: Guiding automated question generation powered by Google Gemini, Groq, and NVIDIA NIM.\n" +
       "5. 🏛️ Campus Heritage: Answering questions about Kumaraguru College of Technology (KCT), Coimbatore.",
     keywords: [
       "who are you",

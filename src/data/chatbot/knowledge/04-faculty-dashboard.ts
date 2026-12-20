@@ -50,7 +50,7 @@ export const facultyDashboardKnowledge: KnowledgeItem[] = [
       "1. Institutional SSO: Verified institutional sign-in with instant admin approval.\n" +
       "2. Session Workspaces: Create custom lectures or clone ready-made department curriculum templates (CSE, IT, EEE, ECE, Mech).\n" +
       "3. 3 Question Formats: Author Live Polls (formative pulse), Graded Quizzes (MCQs with points & correctness), or Word Clouds (real-time keyword clustering).\n" +
-      "4. AI Question Studio: 4-provider failover fleet (Gemini, Groq, NVIDIA NIM, Together AI) auto-tags Bloom's Taxonomy levels (L1 to L6).\n" +
+      "4. AI Question Studio: 3-provider failover fleet (Gemini, Groq, NVIDIA NIM) auto-tags Bloom's Taxonomy levels (L1 to L6).\n" +
       "5. Zero-Friction Student Access: Projectable high-contrast QR code, 6-character shortcode, or direct URL with zero app downloads or logins required.\n" +
       "6. Presentation Integration: Embed live session widgets directly into PowerPoint (via Web Viewer) or Google Slides iframes, or use dual-monitor Projector HUD.\n" +
       "7. Exam Proctoring Shield: Page Visibility API detects tab-switches and window minimizes; 10s adaptive heartbeats log network quality.\n" +

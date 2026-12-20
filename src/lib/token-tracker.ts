@@ -3,10 +3,10 @@
  * Enterprise Token Tracking & Analytics Engine for KCT PULSE.
  * Monitors prompt tokens, completion tokens, total token throughput,
  * latencies, provider allocations, and estimated cost savings across
- * all AI providers (Google Gemini, Groq, NVIDIA NIM, Together AI).
+ * all AI providers (Google Gemini, Groq, NVIDIA NIM).
  */
 
-export type AIProvider = "gemini" | "groq" | "nvidia" | "together" | "local" | "other";
+export type AIProvider = "gemini" | "groq" | "nvidia" | "local" | "other";
 
 export interface TokenUsageRecord {
   id: string;
@@ -78,7 +78,6 @@ const PRICING_RATES: Record<string, { promptPerM: number; completionPerM: number
   "llama-3.3-70b-8192": { promptPerM: 0.59, completionPerM: 0.79 },
   "groq/compound": { promptPerM: 0.59, completionPerM: 0.79 },
   "meta/llama-3.3-70b-instruct": { promptPerM: 0.7, completionPerM: 0.8 },
-  "meta-llama/Llama-3.3-70B-Instruct-Turbo": { promptPerM: 0.88, completionPerM: 0.88 },
   default: { promptPerM: 0.2, completionPerM: 0.4 },
 };
 
@@ -114,7 +113,6 @@ export function normalizeProvider(providerStr: string): AIProvider {
   if (p.includes("gemini") || p.includes("google")) return "gemini";
   if (p.includes("groq")) return "groq";
   if (p.includes("nvidia")) return "nvidia";
-  if (p.includes("together")) return "together";
   if (p.includes("local")) return "local";
   return "other";
 }
@@ -131,7 +129,6 @@ const DEFAULT_SUMMARY: TokenSummary = {
     gemini: { promptTokens: 0, completionTokens: 0, totalTokens: 0, requests: 0, costUsd: 0, modelsUsed: [] },
     groq: { promptTokens: 0, completionTokens: 0, totalTokens: 0, requests: 0, costUsd: 0, modelsUsed: [] },
     nvidia: { promptTokens: 0, completionTokens: 0, totalTokens: 0, requests: 0, costUsd: 0, modelsUsed: [] },
-    together: { promptTokens: 0, completionTokens: 0, totalTokens: 0, requests: 0, costUsd: 0, modelsUsed: [] },
     local: { promptTokens: 0, completionTokens: 0, totalTokens: 0, requests: 0, costUsd: 0, modelsUsed: [] },
     other: { promptTokens: 0, completionTokens: 0, totalTokens: 0, requests: 0, costUsd: 0, modelsUsed: [] },
   },

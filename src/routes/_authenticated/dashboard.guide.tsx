@@ -71,7 +71,7 @@ const workflowSteps = [
     icon: Sparkles,
     title: "4. AI Question Studio",
     badge: "GenAI",
-    text: "Upload lecture slides (PDF/Word) or paste syllabus text. Our 4-provider AI fleet (Gemini, Groq, NVIDIA NIM, Together AI) auto-tags Bloom's Taxonomy levels.",
+    text: "Upload lecture slides (PDF/Word) or paste syllabus text. Our 3-provider AI fleet (Gemini, Groq, NVIDIA NIM) auto-tags Bloom's Taxonomy levels.",
   },
   {
     icon: QrCode,
@@ -248,8 +248,8 @@ function FacultyGuidePage() {
               <div className="text-[10px] uppercase font-bold text-muted-foreground flex items-center gap-1">
                 <Brain className="h-3 w-3 text-purple-400" /> AI Providers
               </div>
-              <div className="text-lg font-black text-foreground">4 Active</div>
-              <p className="text-[10px] text-muted-foreground">Gemini, Groq, NVIDIA, Together</p>
+              <div className="text-lg font-black text-foreground">3 Active</div>
+              <p className="text-[10px] text-muted-foreground">Gemini, Groq, NVIDIA</p>
             </div>
 
             <div className="p-3 rounded-2xl border border-border/50 bg-background/60 space-y-1">
@@ -462,12 +462,12 @@ function FacultyGuidePage() {
                 <div className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-purple-400" />
                   <h3 className="text-base font-bold text-foreground">
-                    4-Provider High-Availability AI Engine
+                    3-Provider High-Availability AI Engine
                   </h3>
                 </div>
                 <p className="text-xs text-muted-foreground max-w-2xl leading-relaxed">
-                  KCT PULSE executes an automatic zero-latency failover pipeline across 4 enterprise AI models:
-                  Google Gemini, Groq Llama, NVIDIA NIM (Nemotron 30B), and Together AI. If a model encounters a rate limit, the request instantly resolves on the next provider.
+                  KCT PULSE executes an automatic zero-latency failover pipeline across 3 enterprise AI models:
+                  Google Gemini, Groq Llama, and NVIDIA NIM (Nemotron 30B). If a model encounters a rate limit, the request instantly resolves on the next provider.
                 </p>
               </div>
 
@@ -476,7 +476,7 @@ function FacultyGuidePage() {
               </Badge>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
               <div className="p-3 rounded-xl border border-border/40 bg-card/40 space-y-1">
                 <span className="font-bold text-blue-400">Google Gemini</span>
                 <p className="text-[11px] text-muted-foreground">Long-document syllabus analysis & multi-topic extraction</p>
@@ -488,10 +488,6 @@ function FacultyGuidePage() {
               <div className="p-3 rounded-xl border border-border/40 bg-card/40 space-y-1">
                 <span className="font-bold text-emerald-400">NVIDIA NIM</span>
                 <p className="text-[11px] text-muted-foreground">Deep reasoning & complex engineering problem synthesis</p>
-              </div>
-              <div className="p-3 rounded-xl border border-border/40 bg-card/40 space-y-1">
-                <span className="font-bold text-rose-400">Together AI</span>
-                <p className="text-[11px] text-muted-foreground">High-throughput token fallback pool for large cohorts</p>
               </div>
             </div>
           </div>

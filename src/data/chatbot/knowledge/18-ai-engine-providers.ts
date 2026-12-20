@@ -3,23 +3,21 @@ import type { KnowledgeItem } from "./types";
 export const aiEngineProvidersKnowledge: KnowledgeItem[] = [
   {
     id: "kb-ai-multi-provider-fleet",
-    title: "4 Active Multi-Provider AI Inference Fleet & Failover Chain",
+    title: "3 Active Multi-Provider AI Inference Fleet & Failover Chain",
     category: "General",
     summary:
       "Architecture of the multi-provider server-side AI failover pipeline powering automated question authoring.",
     content:
-      "KCT PULSE is powered by a high-availability server-only AI pipeline that balances latency, reasoning capability, and rate limits across 4 enterprise providers:\n\n" +
-      "1. NVIDIA NIM Cloud (Primary):\n" +
-      "   • Model: nvidia/nemotron-3.5-lightning-30b-a3b\n" +
-      "   • Role: Ultra-fast reasoning model for structured Bloom's Taxonomy question generation with 16k reasoning budget.\n\n" +
+      "KCT PULSE is powered by a high-availability server-only AI pipeline that balances latency, reasoning capability, and rate limits across 3 enterprise providers:\n\n" +
+      "1. Google Gemini (Primary):\n" +
+      "   • Model: gemini-2.5-flash\n" +
+      "   • Role: Multimodal understanding and high-context academic parsing.\n\n" +
       "2. Groq Cloud (Secondary Failover):\n" +
       "   • Model: openai/gpt-oss-120b (LPUs for instant token output)\n" +
       "   • Role: Sub-second inference failover if primary hits rate limits.\n\n" +
-      "3. Google Gemini (Tertiary Failover):\n" +
-      "   • Model: gemini-2.5-flash\n" +
-      "   • Role: Multimodal understanding and high-context academic parsing.\n\n" +
-      "4. Together AI (High-Throughput Standby):\n" +
-      "   • Role: High-concurrency cluster backup ensuring campus lectures never face AI outages during exam periods.\n\n" +
+      "3. NVIDIA NIM Cloud (Tertiary Failover):\n" +
+      "   • Model: nvidia/nemotron-3.5-lightning-30b-a3b\n" +
+      "   • Role: Ultra-fast reasoning model for structured Bloom's Taxonomy question generation with 16k reasoning budget.\n\n" +
       "All credentials are read strictly on the server (`ai-providers.server.ts`) with zero client-side browser exposure.",
     keywords: [
       "ai",
@@ -28,7 +26,6 @@ export const aiEngineProvidersKnowledge: KnowledgeItem[] = [
       "nvidia nim",
       "groq",
       "gemini",
-      "together",
       "nemotron",
       "gpt-oss-120b",
       "failover",

@@ -142,7 +142,6 @@ export function getAiKeySlotLabel(provider: AiKeyProvider, index: number): strin
     groq: "Groq",
     gemini: "Gemini",
     nvidia: "NVIDIA",
-    together: "Together",
   };
   return `${labels[provider] ?? provider} slot #${index + 1}`;
 }

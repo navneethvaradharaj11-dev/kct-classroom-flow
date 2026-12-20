@@ -23,7 +23,7 @@ export interface ChatMessage {
   content: string;
 }
 
-export type AiKeyProvider = "groq" | "gemini" | "nvidia" | "together";
+export type AiKeyProvider = "groq" | "gemini" | "nvidia";
 
 export type AiKeyDiagnosticStatus = "active" | "rate_limited" | "invalid" | "error";
 
@@ -74,7 +74,6 @@ export interface AiKeyInventory {
   groq: number;
   gemini: number;
   nvidia: number;
-  together: number;
 }
 
 // ─── Limits ──────────────────────────────────────────────────────────────────
@@ -155,7 +154,7 @@ export const integritySummaryInputSchema = z
 
 export const aiKeyTestInputSchema = z
   .object({
-    provider: z.enum(["groq", "gemini", "nvidia", "together"]),
+    provider: z.enum(["groq", "gemini", "nvidia"]),
     index: z
       .number()
       .int()

@@ -165,7 +165,7 @@ const SYNONYMS: Record<string, string[]> = {
   hello: ["hi", "hey", "greeting", "welcome"],
   hey: ["hi", "hello", "greeting", "welcome"],
   help: ["guide", "assist", "features", "overview"],
-  ai: ["model", "nvidia", "groq", "gemini", "together"],
+  ai: ["model", "nvidia", "groq", "gemini"],
   create: ["author", "make", "generate", "build", "launch"],
   test: ["quiz", "exam", "assessment"],
   quiz: ["question", "test", "mcq"],

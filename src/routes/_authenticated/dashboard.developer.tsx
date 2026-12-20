@@ -456,12 +456,10 @@ function DeveloperDashboard() {
     groq: number;
     gemini: number;
     nvidia: number;
-    together: number;
   }>({
     groq: 0,
     gemini: 0,
     nvidia: 0,
-    together: 0,
   });
   const [aiKeyInventoryError, setAiKeyInventoryError] = useState<string | null>(null);
 
@@ -477,7 +475,7 @@ function DeveloperDashboard() {
         })
         .catch((err: unknown) => {
           if (cancelled) return;
-          setAiKeyCounts({ groq: 0, gemini: 0, nvidia: 0, together: 0 });
+          setAiKeyCounts({ groq: 0, gemini: 0, nvidia: 0 });
           setAiKeyInventoryError(
             err instanceof Error ? err.message : "AI key diagnostics are unavailable.",
           );
@@ -511,7 +509,7 @@ function DeveloperDashboard() {
         const parsed = JSON.parse(raw) as Record<string, unknown>;
         // Drop legacy entries keyed by partial API key text; keep only non-secret slot labels.
         const cleaned = Object.fromEntries(
-          Object.entries(parsed).filter(([k]) => /^(Groq|Gemini|NVIDIA|Together) slot #\d+$/.test(k)),
+          Object.entries(parsed).filter(([k]) => /^(Groq|Gemini|NVIDIA) slot #\d+$/.test(k)),
         );
         if (Object.keys(cleaned).length !== Object.keys(parsed).length) {
           localStorage.setItem("kct_ai_key_usage", JSON.stringify(cleaned));
@@ -531,7 +529,7 @@ function DeveloperDashboard() {
         setAiKeyInventoryError(null);
       })
       .catch((err: unknown) => {
-        setAiKeyCounts({ groq: 0, gemini: 0, nvidia: 0, together: 0 });
+        setAiKeyCounts({ groq: 0, gemini: 0, nvidia: 0 });
         setAiKeyInventoryError(
           err instanceof Error ? err.message : "AI key diagnostics are unavailable.",
         );
@@ -686,58 +684,6 @@ function DeveloperDashboard() {
     toast.success("Finished testing all NVIDIA keys.");
   };
 
-  // Together AI API key slot telemetry state
-  const [togetherKeysStatus, setTogetherKeysStatus] = useState<
-    Record<
-      number,
-      {
-        status: "unchecked" | "testing" | "active" | "rate_limited" | "invalid" | "error";
-        errorMsg?: string;
-      }
-    >
-  >({});
-  const [testingAllTogetherKeys, setTestingAllTogetherKeys] = useState(false);
-
-  const handleTestTogetherKey = async (idx: number) => {
-    const sig = getAiKeySlotLabel("together", idx);
-    recordKeyDiagnosticAttempt(sig);
-    loadKeyUsage();
-    setTogetherKeysStatus((prev) => ({ ...prev, [idx]: { status: "testing" } }));
-
-    let result: {
-      status: "active" | "rate_limited" | "invalid" | "error";
-      errorMsg?: string;
-    } = {
-      status: "error",
-      errorMsg: "Network error",
-    };
-
-    try {
-      result = await testAiKey("together", idx);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Network error";
-      result = {
-        status: "error",
-        errorMsg: msg,
-      };
-    } finally {
-      const isSuccess = result.status === "active";
-      recordKeyDiagnosticResult(sig, isSuccess);
-      setTogetherKeysStatus((prev) => ({ ...prev, [idx]: result }));
-      loadKeyUsage();
-    }
-  };
-
-  const handleTestAllTogetherKeys = async () => {
-    setTestingAllTogetherKeys(true);
-    toast.info("Testing all Together AI API key slots...");
-    for (let i = 0; i < aiKeyCounts.together; i++) {
-      await handleTestTogetherKey(i);
-    }
-    setTestingAllTogetherKeys(false);
-    toast.success("Finished testing all Together AI keys.");
-  };
-
   // AI Key Account / Owner Names (persisted in localStorage)
   const [geminiKeyOwners, setGeminiKeyOwners] = useState<Record<number, string>>(() => {
     if (typeof window === "undefined") return {};
@@ -769,24 +715,14 @@ function DeveloperDashboard() {
     }
   });
 
-  const [togetherKeyOwners, setTogetherKeyOwners] = useState<Record<number, string>>(() => {
-    if (typeof window === "undefined") return {};
-    try {
-      const raw = localStorage.getItem("kct_together_key_owners");
-      return raw ? JSON.parse(raw) : {};
-    } catch {
-      return {};
-    }
-  });
-
   const [editingKeyModal, setEditingKeyModal] = useState<{
-    type: "gemini" | "groq" | "nvidia" | "together";
+    type: "gemini" | "groq" | "nvidia";
     index: number;
   } | null>(null);
   const [editingKeyNameInput, setEditingKeyNameInput] = useState("");
 
   const handleOpenEditKeyOwner = (
-    type: "gemini" | "groq" | "nvidia" | "together",
+    type: "gemini" | "groq" | "nvidia",
     index: number,
   ) => {
     const current =
@@ -794,9 +730,7 @@ function DeveloperDashboard() {
         ? geminiKeyOwners[index]
         : type === "groq"
         ? groqKeyOwners[index]
-        : type === "nvidia"
-        ? nvidiaKeyOwners[index]
-        : togetherKeyOwners[index];
+        : nvidiaKeyOwners[index];
     setEditingKeyNameInput(current || "");
     setEditingKeyModal({ type, index });
   };
@@ -834,15 +768,6 @@ function DeveloperDashboard() {
         return next;
       });
       toast.success(`Account / Owner for NVIDIA NIM Key #${index + 1} updated! ✏️`);
-    } else {
-      setTogetherKeyOwners((prev) => {
-        const next = { ...prev, [index]: trimmed };
-        try {
-          localStorage.setItem("kct_together_key_owners", JSON.stringify(next));
-        } catch {}
-        return next;
-      });
-      toast.success(`Account / Owner for Together AI Key #${index + 1} updated! ✏️`);
     }
     setEditingKeyModal(null);
   };
@@ -947,15 +872,13 @@ function DeveloperDashboard() {
       { name: "Google Gemini", value: tokenSummary.byProvider.gemini?.totalTokens || 0, color: "#06b6d4" },
       { name: "Groq", value: tokenSummary.byProvider.groq?.totalTokens || 0, color: "#f59e0b" },
       { name: "NVIDIA NIM", value: tokenSummary.byProvider.nvidia?.totalTokens || 0, color: "#10b981" },
-      { name: "Together AI", value: tokenSummary.byProvider.together?.totalTokens || 0, color: "#a855f7" },
     ];
     const hasData = raw.some((d) => d.value > 0);
     if (!hasData) {
       return [
         { name: "Gemini", value: 45, color: "#06b6d4" },
         { name: "Groq", value: 35, color: "#f59e0b" },
-        { name: "NVIDIA NIM", value: 12, color: "#10b981" },
-        { name: "Together AI", value: 8, color: "#a855f7" },
+        { name: "NVIDIA NIM", value: 20, color: "#10b981" },
       ];
     }
     return raw.filter((d) => d.value > 0);
@@ -967,7 +890,6 @@ function DeveloperDashboard() {
       { key: "gemini", label: "Gemini" },
       { key: "groq", label: "Groq" },
       { key: "nvidia", label: "NVIDIA" },
-      { key: "together", label: "Together" },
     ];
     const hasData = Object.values(tokenSummary.byProvider).some((p) => p.totalTokens > 0);
     if (!hasData) {
@@ -975,7 +897,6 @@ function DeveloperDashboard() {
         { provider: "Gemini", prompt: 1420, completion: 2850, total: 4270 },
         { provider: "Groq", prompt: 820, completion: 1940, total: 2760 },
         { provider: "NVIDIA", prompt: 450, completion: 920, total: 1370 },
-        { provider: "Together", prompt: 310, completion: 680, total: 990 },
       ];
     }
     return providers.map((p) => {
@@ -3341,7 +3262,7 @@ function DeveloperDashboard() {
                           <span>AI Key Pools</span>
                         </div>
                         <span className="font-bold text-foreground">
-                          4 Active Providers (Gemini, Groq, NVIDIA, Together)
+                          3 Active Providers (Gemini, Groq, NVIDIA)
                         </span>
                       </div>
 
@@ -5830,7 +5751,7 @@ function DeveloperDashboard() {
                           : "text-muted-foreground hover:text-foreground hover:bg-accent/50",
                       )}
                     >
-                      AI Services & Key Pool (4 Active Providers)
+                      AI Services & Key Pool (3 Active Providers)
                     </button>
                     <button
                       type="button"
@@ -6467,198 +6388,6 @@ function DeveloperDashboard() {
                 </table>
               </div>
             </div>
-
-            {/* Together AI Diagnostic Suite */}
-            <div className="glass rounded-2xl p-6 border border-border/60 space-y-4">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border/60 pb-4">
-                <div>
-                  <h3 className="text-base font-extrabold text-foreground flex items-center gap-2">
-                    <Layers className="h-5 w-5 text-purple-400" /> AI Keys Diagnostic Suite: Together AI Pool ({aiKeyCounts.together} Keys)
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Real-time diagnostic health, verification checks, and usage telemetry across the {aiKeyCounts.together} Together AI key slot(s).
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <Button
-                    onClick={refreshAiKeyInventory}
-                    variant="outline"
-                    size="sm"
-                    className="gap-2 text-xs border-border"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" /> Refresh Stats
-                  </Button>
-                  <Button
-                    onClick={handleTestAllTogetherKeys}
-                    disabled={testingAllTogetherKeys}
-                    variant="default"
-                    size="sm"
-                    className="gap-2 text-xs bg-purple-500 hover:bg-purple-600 text-white font-bold"
-                  >
-                    {testingAllTogetherKeys ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Sparkles className="h-3.5 w-3.5" />
-                    )}
-                    {testingAllTogetherKeys ? "Testing..." : `Test All ${aiKeyCounts.together} Keys`}
-                  </Button>
-                </div>
-              </div>
-
-              {/* Together Telemetry info card */}
-              <div className="grid gap-4 md:grid-cols-3">
-                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
-                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <Radio className="h-3.5 w-3.5 text-purple-400 animate-pulse" /> Tertiary Failover
-                  </div>
-                  <div className="text-xl font-extrabold text-foreground">High-Throughput Pool</div>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    Resilient tertiary fallback provider ensuring pedagogical AI requests never drop during campus peak hours.
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
-                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <ShieldCheck className="h-3.5 w-3.5 text-purple-400" /> Secret Storage
-                  </div>
-                  <div className="text-xl font-extrabold text-foreground">Encrypted Server Vault</div>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    Managed securely via server-side environment variables with zero bundle exposure.
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-border bg-card/45 p-4 space-y-2">
-                  <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <Activity className="h-3.5 w-3.5 text-purple-400" /> Failover Status
-                  </div>
-                  <div className="text-xl font-extrabold text-purple-400">Ready on Standby</div>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    Verified upstream availability for automated failover cascading.
-                  </p>
-                </div>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-card/80 border-b border-border/60 text-muted-foreground font-extrabold uppercase tracking-wider">
-                    <tr>
-                      <th className="px-4 py-3">Key Index</th>
-                      <th className="px-4 py-3">Account / Owner</th>
-                      <th className="px-4 py-3">Slot Label</th>
-                      <th className="px-4 py-3">Diagnostic Status</th>
-                      <th className="px-4 py-3 text-center">Attempts</th>
-                      <th className="px-4 py-3 text-center">Successes</th>
-                      <th className="px-4 py-3 text-center">Failures</th>
-                      <th className="px-4 py-3">Last Active</th>
-                      <th className="px-4 py-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/40">
-                    {Array.from({ length: aiKeyCounts.together }, (_, idx) => {
-                      const sig = getAiKeySlotLabel("together", idx);
-                      const usage = keyUsageData[sig] || {
-                        attempts: 0,
-                        successes: 0,
-                        failures: 0,
-                        lastUsed: "",
-                      };
-                      const state = togetherKeysStatus[idx] ?? { status: "unchecked" as const };
-
-                      return (
-                        <tr key={idx} className="hover:bg-card/40 transition">
-                          <td className="px-4 py-4 font-mono font-bold text-foreground">
-                            Together #{idx + 1}
-                          </td>
-                          <td className="px-4 py-4">
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-semibold text-foreground text-xs">
-                                {togetherKeyOwners[idx] || `Together AI Account #${idx + 1}`}
-                              </span>
-                              <button
-                                onClick={() => handleOpenEditKeyOwner("together", idx)}
-                                className="text-muted-foreground hover:text-purple-400 p-1 rounded hover:bg-purple-500/10 transition shrink-0"
-                                title="Set / Edit Together AI Account Name"
-                              >
-                                <Pencil className="h-3 w-3" />
-                              </button>
-                            </div>
-                          </td>
-                          <td className="px-4 py-4 font-mono font-semibold text-foreground/80">
-                            {sig}
-                          </td>
-                          <td className="px-4 py-4">
-                            {state.status === "unchecked" && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-muted/40 border border-border px-2 py-0.5 text-[10px] font-bold text-muted-foreground uppercase">
-                                Unchecked
-                              </span>
-                            )}
-                            {state.status === "testing" && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-purple-500/10 border border-purple-500/30 px-2 py-0.5 text-[10px] font-bold text-purple-400 uppercase animate-pulse">
-                                <Loader2 className="h-3 w-3 animate-spin" /> Verifying...
-                              </span>
-                            )}
-                            {state.status === "active" && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400 uppercase">
-                                <CheckCircle2 className="h-3 w-3" /> Active / Healthy
-                              </span>
-                            )}
-                            {state.status === "rate_limited" && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-500 uppercase">
-                                <Clock className="h-3 w-3" /> Rate Limited
-                              </span>
-                            )}
-                            {state.status === "invalid" && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-500 uppercase">
-                                <Lock className="h-3 w-3" /> Invalid / Unauthorized
-                              </span>
-                            )}
-                            {state.status === "error" && (
-                              <div className="space-y-1">
-                                <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 text-[10px] font-bold text-rose-500 uppercase">
-                                  Error
-                                </span>
-                                <span
-                                  className="block text-[10px] text-rose-400 font-mono max-w-[200px] truncate"
-                                  title={state.errorMsg}
-                                >
-                                  {state.errorMsg}
-                                </span>
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-4 text-center font-mono font-bold text-foreground/80">
-                            {usage.attempts}
-                          </td>
-                          <td className="px-4 py-4 text-center font-mono font-bold text-emerald-400">
-                            {usage.successes}
-                          </td>
-                          <td className="px-4 py-4 text-center font-mono font-bold text-rose-400">
-                            {usage.failures}
-                          </td>
-                          <td className="px-4 py-4 text-muted-foreground font-mono">
-                            {usage.lastUsed
-                              ? new Date(usage.lastUsed).toLocaleString()
-                              : "Never Used"}
-                          </td>
-                          <td className="px-4 py-4 text-right">
-                            <Button
-                              onClick={() => handleTestTogetherKey(idx)}
-                              disabled={state.status === "testing"}
-                              variant="outline"
-                              size="sm"
-                              className="text-xs h-7 border-purple-500/30 text-purple-400 hover:bg-purple-500/10"
-                            >
-                              Test Key
-                            </Button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
                   </div>
                 )}
 
@@ -6761,10 +6490,10 @@ function DeveloperDashboard() {
                     <Radio className="h-3.5 w-3.5 text-purple-400 animate-pulse" /> Active Key Fleet
                   </div>
                   <div className="text-2xl font-black text-foreground">
-                    4 Active Providers
+                    3 Active Providers
                   </div>
                   <div className="text-[11px] text-muted-foreground pt-1 border-t border-border/40">
-                    Gemini, Groq, NVIDIA & Together
+                    Gemini, Groq & NVIDIA
                   </div>
                 </div>
               </div>
@@ -6774,7 +6503,7 @@ function DeveloperDashboard() {
                 <h4 className="text-xs font-black uppercase tracking-wider text-muted-foreground mb-3">
                   Token Throughput by AI Provider
                 </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {/* Google Gemini Card */}
                   <div className="rounded-xl border border-cyan-500/30 bg-card/60 p-4 space-y-3">
                     <div className="flex items-center justify-between">
@@ -6847,31 +6576,6 @@ function DeveloperDashboard() {
                     <div className="text-[11px] text-muted-foreground border-t border-border/40 pt-2 flex items-center justify-between">
                       <span>{(tokenSummary.byProvider.nvidia?.requests || 0)} Requests</span>
                       <span className="font-mono text-emerald-400">${(tokenSummary.byProvider.nvidia?.costUsd || 0).toFixed(4)}</span>
-                    </div>
-                  </div>
-
-                  {/* Together AI Card */}
-                  <div className="rounded-xl border border-purple-500/30 bg-card/60 p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="font-extrabold text-sm flex items-center gap-1.5 text-purple-400">
-                        <Layers className="h-4 w-4" /> Together AI
-                      </div>
-                      <span className="text-[10px] uppercase font-black px-1.5 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/30">
-                        Active Fallback
-                      </span>
-                    </div>
-                    <div className="space-y-1">
-                      <div className="text-xl font-mono font-black text-foreground">
-                        {(tokenSummary.byProvider.together?.totalTokens || 0).toLocaleString()} <span className="text-xs text-muted-foreground font-normal">tokens</span>
-                      </div>
-                      <div className="text-[11px] text-muted-foreground flex justify-between">
-                        <span>Input: {(tokenSummary.byProvider.together?.promptTokens || 0).toLocaleString()}</span>
-                        <span>Output: {(tokenSummary.byProvider.together?.completionTokens || 0).toLocaleString()}</span>
-                      </div>
-                    </div>
-                    <div className="text-[11px] text-muted-foreground border-t border-border/40 pt-2 flex items-center justify-between">
-                      <span>{(tokenSummary.byProvider.together?.requests || 0)} Requests</span>
-                      <span className="font-mono text-purple-400">${(tokenSummary.byProvider.together?.costUsd || 0).toFixed(4)}</span>
                     </div>
                   </div>
                 </div>
@@ -7014,7 +6718,6 @@ function DeveloperDashboard() {
                                   k.provider === "gemini" && "bg-cyan-500/10 text-cyan-400 border-cyan-500/30",
                                   k.provider === "groq" && "bg-amber-500/10 text-amber-400 border-amber-500/30",
                                   k.provider === "nvidia" && "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
-                                  k.provider === "together" && "bg-purple-500/10 text-purple-400 border-purple-500/30",
                                 )}
                               >
                                 {k.provider}
@@ -7065,7 +6768,6 @@ function DeveloperDashboard() {
                       <option value="gemini">Google Gemini</option>
                       <option value="groq">Groq</option>
                       <option value="nvidia">NVIDIA NIM</option>
-                      <option value="together">Together AI</option>
                     </select>
 
                     <div className="relative flex-1 sm:w-48">
@@ -7119,7 +6821,6 @@ function DeveloperDashboard() {
                                     log.provider === "gemini" && "bg-cyan-500/10 text-cyan-400 border border-cyan-500/30",
                                     log.provider === "groq" && "bg-amber-500/10 text-amber-400 border border-amber-500/30",
                                     log.provider === "nvidia" && "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30",
-                                    log.provider === "together" && "bg-purple-500/10 text-purple-400 border border-purple-500/30",
                                   )}
                                 >
                                   {log.provider}

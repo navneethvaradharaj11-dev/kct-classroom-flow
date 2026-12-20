@@ -9,9 +9,8 @@
  *   GROQ_API_KEYS      comma- or newline-separated Groq keys
  *   GEMINI_API_KEYS    comma- or newline-separated Google Gemini keys
  *   NVIDIA_API_KEYS    comma- or newline-separated NVIDIA NIM keys
- *   TOGETHER_API_KEYS  comma- or newline-separated Together AI keys
- *   AI_PROVIDER_ORDER  optional, e.g. "groq,gemini,nvidia,together"
- *   GROQ_MODEL, GEMINI_MODEL, NVIDIA_MODEL, TOGETHER_MODEL  optional model overrides
+ *   AI_PROVIDER_ORDER  optional, e.g. "gemini,groq,nvidia"
+ *   GROQ_MODEL, GEMINI_MODEL, NVIDIA_MODEL  optional model overrides
  *
  * Keys are sent only in request headers. They never appear in URLs, logs, error
  * messages, or anything returned to the caller.
@@ -27,7 +26,7 @@ import type {
   QType,
 } from "./ai-schemas";
 
-export type ProviderId = "nvidia" | "groq" | "gemini" | "together";
+export type ProviderId = "nvidia" | "groq" | "gemini";
 
 interface ProviderDefinition {
   label: string;
@@ -59,16 +58,9 @@ export const PROVIDER_DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     keysEnv: "GEMINI_API_KEYS",
     modelEnv: "GEMINI_MODEL",
   },
-  together: {
-    label: "Together AI",
-    url: "https://api.together.xyz/v1/chat/completions",
-    defaultModel: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
-    keysEnv: "TOGETHER_API_KEYS",
-    modelEnv: "TOGETHER_MODEL",
-  },
 };
 
-const DEFAULT_ORDER: ProviderId[] = ["gemini", "groq", "together", "nvidia"];
+const DEFAULT_ORDER: ProviderId[] = ["gemini", "groq", "nvidia"];
 
 export type EnvSource = Record<string, string | undefined>;
 
@@ -482,10 +474,6 @@ const DIAGNOSTIC_ENDPOINTS: Record<
   },
   nvidia: {
     url: "https://integrate.api.nvidia.com/v1/models",
-    header: (key) => ({ Authorization: `Bearer ${key}` }),
-  },
-  together: {
-    url: "https://api.together.xyz/v1/models",
     header: (key) => ({ Authorization: `Bearer ${key}` }),
   },
 };

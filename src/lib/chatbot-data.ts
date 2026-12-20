@@ -67,7 +67,7 @@ export const KNOWLEDGE_BASE: KnowledgeBlock[] = [
   {
     keywords: ["generate", "ai questions", "pdf", "document", "nvidia", "groq", "upload", "import"],
     content:
-      "Faculty can upload course materials or lecture slides. The AI system (supporting NVIDIA NIM, Groq, Google, and Together AI) scans the text to generate quizzes, polls, or word clouds instantly.",
+      "Faculty can upload course materials or lecture slides. The AI system (supporting Google Gemini, Groq, and NVIDIA NIM) scans the text to generate quizzes, polls, or word clouds instantly.",
   },
   {
     keywords: ["export", "pdf download", "report", "stats", "download", "excel"],
