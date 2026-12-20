@@ -24,9 +24,37 @@ interface BotMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
-  sources?: Array<{ id: string; title: string; category: string }>;
   suggestedFollowUps?: string[];
   timestamp: string;
+}
+
+/** Converts multi-line / bulleted responses into a concise 2–3 sentence paragraph. */
+function toShortParagraph(text: string, maxChars = 280): string {
+  const cleaned = text
+    .replace(/\r?\n+/g, " ")
+    .replace(/[•▪▸►]/g, " ")
+    .replace(/(?:^|\s)\d+\.\s+/g, " ")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+  if (cleaned.length <= maxChars) return cleaned;
+
+  const sentences = cleaned.match(/[^.!?]+[.!?]+/g);
+  if (sentences && sentences.length > 0) {
+    let out = "";
+    for (const s of sentences) {
+      const candidate = (out + " " + s.trim()).trim();
+      if (candidate.length > maxChars && out.length > 0) break;
+      out = candidate;
+      if (out.length >= 160) break;
+    }
+    if (out) return out.trim();
+  }
+
+  const sliced = cleaned.slice(0, maxChars);
+  const lastSpace = sliced.lastIndexOf(" ");
+  return (lastSpace > 120 ? sliced.slice(0, lastSpace) : sliced).trim() + "...";
 }
 
 export function ChatBot() {
@@ -50,14 +78,7 @@ export function ChatBot() {
         id: "msg-welcome",
         role: "assistant",
         content:
-          "Hello! 👋 I am PULSE Assistant, your interactive guide for KCT PULSE. How can I help you with hosting sessions, managing polls, quizzes, word clouds, or reports today?",
-        sources: [
-          {
-            id: "kb-platform-overview",
-            title: "Platform Overview",
-            category: "General",
-          },
-        ],
+          "Hello! 👋 I am PULSE Assistant, your guide for KCT PULSE. How can I help you with sessions, polls, quizzes, word clouds, or reports today?",
         suggestedFollowUps: [
           "How do students join a session?",
           "How do I create a new quiz?",
@@ -123,7 +144,6 @@ export function ChatBot() {
 
         const result = queryKnowledgeBase(userText, historyForEngine);
         let finalAnswer = result.answer;
-        let finalSources = result.sources;
         const followUps = result.suggestedFollowUps;
 
         // If local knowledge base had low confidence, try server-side AI fallback
@@ -137,24 +157,12 @@ export function ChatBot() {
             });
             if (serverReply && serverReply.content && !serverReply.fallback) {
               finalAnswer = serverReply.content;
-              finalSources = [
-                {
-                  id: "kb-ai-live",
-                  title: `PULSE AI (${serverReply.provider || "4-Provider Fleet"})`,
-                  category: "AI Intelligence",
-                },
-              ];
             }
           } catch {
             // If server-side AI is unauthenticated or unreachable, ensure friendly pedagogical response
             if (finalAnswer.includes("couldn't find") || finalAnswer.includes("reliable information")) {
               finalAnswer =
-                "I'm here to help you get the most out of KCT PULSE! While that exact topic isn't in my offline index, here is how you can proceed:\n\n" +
-                "• 🚀 Start a Live Session: Go to /dashboard/sessions to create or clone a lecture.\n" +
-                "• 📝 Author Questions: Create Multiple-Choice Polls, Word Clouds, or Graded Quizzes.\n" +
-                "• 🤖 AI Question Bank: Upload a PDF or Word document to auto-generate Bloom's Taxonomy questions.\n" +
-                "• 📊 Export Lecture Reports: Download comprehensive attendance and accuracy PDF/Excel reports.\n\n" +
-                "Feel free to ask about any of these features, or let me know what you'd like to do!";
+                "That exact topic isn't in my offline index yet, but you can start a live session from /dashboard/sessions, author polls, quizzes, or word clouds, upload a PDF or Word doc to generate AI questions, and export PDF or Excel reports anytime.";
             }
           }
         }
@@ -162,8 +170,7 @@ export function ChatBot() {
         const aiMsg: BotMessage = {
           id: `ai-${Date.now()}`,
           role: "assistant",
-          content: finalAnswer,
-          sources: finalSources,
+          content: toShortParagraph(finalAnswer),
           suggestedFollowUps: followUps,
           timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         };
@@ -320,23 +327,6 @@ export function ChatBot() {
                           </div>
                         )}
                       </div>
-
-                      {/* Source Citations */}
-                      {isAi && msg.sources && msg.sources.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1 px-1">
-                          <span className="text-[10px] text-muted-foreground font-semibold flex items-center gap-1">
-                            <BookOpen className="h-2.5 w-2.5 text-primary" /> Sources:
-                          </span>
-                          {msg.sources.map((src) => (
-                            <span
-                              key={src.id}
-                              className="text-[9px] font-medium bg-primary/10 border border-primary/20 text-primary px-1.5 py-0.5 rounded"
-                            >
-                              {src.title}
-                            </span>
-                          ))}
-                        </div>
-                      )}
 
                       {/* Suggested Questions */}
                       {isAi && msg.suggestedFollowUps && msg.suggestedFollowUps.length > 0 && idx === messages.length - 1 && (
