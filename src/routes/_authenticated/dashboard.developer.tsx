@@ -1268,7 +1268,7 @@ function DeveloperDashboard() {
       const totalPages = Math.min(Math.ceil(count / pageSize), maxPages);
       if (totalPages === 0) return [];
       const all: T[] = [];
-      const batchSize = 10;
+      const batchSize = 15;
       for (let start = 0; start < totalPages; start += batchSize) {
         const end = Math.min(start + batchSize, totalPages);
         const batch = await Promise.all(
@@ -1320,134 +1320,154 @@ function DeveloperDashboard() {
     const activePasskey =
       typeof triggerOrPasskey === "string" ? getActivePasskey(triggerOrPasskey) : getActivePasskey();
     try {
-      // 1-4. Fetch ALL rows in parallel using 1000-row pagination (avoids PostgREST 1,000-row truncation)
-      const [sData, qData, pData, rData] = await Promise.all([
-        fetchAllRows<SessionRow>(
-          "sessions",
-          "id,title,code,status,creator_id,created_at,current_question_id,expires_at",
-          "created_at",
-        ),
-        fetchAllRows<QuestionRow>(
-          "questions",
-          "id,session_id,type,title,options,correct_answer,image_url,created_at",
-          "created_at",
-        ),
-        fetchAllRows<ParticipantRow>(
-          "participants",
-          "id,session_id,name,joined_at",
-          "joined_at",
-        ),
-        fetchAllRows<ResponseRow>(
-          "responses",
-          "id,question_id,participant_id,answer,created_at,image_url",
-          "created_at",
-        ),
-      ]);
+      // 1-8. Kick off fast tables + RPCs in parallel with heavy participant/response pagination
+      const sPromise = fetchAllRows<SessionRow>(
+        "sessions",
+        "id,title,code,status,creator_id,created_at,current_question_id,expires_at",
+        "created_at",
+      );
+      const qPromise = fetchAllRows<QuestionRow>(
+        "questions",
+        "id,session_id,type,title,options,correct_answer,image_url,created_at",
+        "created_at",
+      );
+      const pPromise = fetchAllRows<ParticipantRow>(
+        "participants",
+        "id,session_id,name,joined_at",
+        "joined_at",
+      );
+      // Drop unused `image_url` column from bulk responses fetch to cut payload size dramatically
+      const rPromise = fetchAllRows<ResponseRow>(
+        "responses",
+        "id,question_id,participant_id,answer,created_at",
+        "created_at",
+      );
 
-      // 5. Fetch Profiles & Account Verifications
-      await fetchAccountVerificationFromDb();
-      let profRows: ProfileRow[] = [];
-      try {
-        const { data: rpcProfiles, error: rpcErr } = await (supabase.rpc as any)(
-          "get_developer_faculty_profiles",
-          { dev_passkey: activePasskey },
-        );
-
-        if (!rpcErr && rpcProfiles && Array.isArray(rpcProfiles)) {
-          profRows = rpcProfiles as ProfileRow[];
-        } else {
+      const profilesPromise = (async (): Promise<ProfileRow[]> => {
+        try {
+          const { data: rpcProfiles, error: rpcErr } = await (supabase.rpc as any)(
+            "get_developer_faculty_profiles",
+            { dev_passkey: activePasskey },
+          );
+          if (!rpcErr && rpcProfiles && Array.isArray(rpcProfiles)) {
+            return rpcProfiles as ProfileRow[];
+          }
           if (rpcErr) {
             console.warn("[DeveloperTelemetry] RPC load notice, falling back:", rpcErr.message);
           }
-          profRows = await fetchAllRows<ProfileRow>(
+          return await fetchAllRows<ProfileRow>(
             "profiles",
             "id,full_name,email,avatar_url,created_at",
             "created_at",
           );
+        } catch (err) {
+          console.warn("[DeveloperTelemetry] Error loading profiles:", err);
+          return [];
         }
-      } catch (err) {
-        console.warn("[DeveloperTelemetry] Error loading profiles:", err);
-      }
+      })();
 
-      // 6. Fetch Login Logs (via direct query for uncapped records + secure developer RPC fallback)
-      let lRows: LoginLogRow[] = [];
-      try {
-        const { data: directLogs, error: directErr } = await supabase
-          .from("login_logs")
-          .select("id,user_id,role,email,login_time,logout_time,session_duration,browser,device,operating_system,status")
-          .order("login_time", { ascending: false });
+      const loginLogsPromise = (async (): Promise<LoginLogRow[]> => {
+        try {
+          const [{ data: directLogs, error: directErr }, { data: rpcLogs, error: rpcErr }] =
+            await Promise.all([
+              supabase
+                .from("login_logs")
+                .select(
+                  "id,user_id,role,email,login_time,logout_time,session_duration,browser,device,operating_system,status",
+                )
+                .order("login_time", { ascending: false }),
+              (supabase.rpc as any)("get_developer_login_logs", {
+                dev_passkey: activePasskey,
+                p_limit: 5000,
+              }),
+            ]);
 
-        const { data: rpcLogs, error: rpcErr } = await (supabase.rpc as any)(
-          "get_developer_login_logs",
-          { dev_passkey: activePasskey, p_limit: 5000 },
-        );
-
-        const logsMap = new Map<string, LoginLogRow>();
-        if (!directErr && directLogs && Array.isArray(directLogs)) {
-          (directLogs as LoginLogRow[]).forEach((l) => logsMap.set(l.id, l));
+          const logsMap = new Map<string, LoginLogRow>();
+          if (!directErr && directLogs && Array.isArray(directLogs)) {
+            (directLogs as LoginLogRow[]).forEach((l) => logsMap.set(l.id, l));
+          }
+          if (!rpcErr && rpcLogs && Array.isArray(rpcLogs)) {
+            (rpcLogs as LoginLogRow[]).forEach((l) => {
+              if (!logsMap.has(l.id)) logsMap.set(l.id, l);
+            });
+          }
+          return Array.from(logsMap.values()).sort(
+            (a, b) => new Date(b.login_time).getTime() - new Date(a.login_time).getTime(),
+          );
+        } catch (err) {
+          console.warn("[DeveloperTelemetry] Error loading login logs:", err);
+          return [];
         }
-        if (!rpcErr && rpcLogs && Array.isArray(rpcLogs)) {
-          (rpcLogs as LoginLogRow[]).forEach((l) => {
-            if (!logsMap.has(l.id)) logsMap.set(l.id, l);
-          });
+      })();
+
+      const contactMessagesPromise = (async (): Promise<ContactMessageRow[]> => {
+        try {
+          const { data: rpcMessages, error: rpcErr } = await (supabase.rpc as any)(
+            "get_developer_contact_messages",
+            { dev_passkey: activePasskey, p_limit: 200 },
+          );
+          if (!rpcErr && rpcMessages && Array.isArray(rpcMessages)) {
+            return rpcMessages as ContactMessageRow[];
+          }
+          if (rpcErr) {
+            console.warn(
+              "[DeveloperTelemetry] Error loading contact messages via RPC:",
+              rpcErr.message,
+            );
+          }
+          return [];
+        } catch (err) {
+          console.warn("[DeveloperTelemetry] Error loading contact messages:", err);
+          return [];
         }
-        lRows = Array.from(logsMap.values()).sort(
-          (a, b) => new Date(b.login_time).getTime() - new Date(a.login_time).getTime(),
-        );
-      } catch (err) {
-        console.warn("[DeveloperTelemetry] Error loading login logs:", err);
-      }
+      })();
 
-      // 7. Fetch Contact Messages (via secure developer RPC)
-      let cmRows: ContactMessageRow[] = [];
-      try {
-        const { data: rpcMessages, error: rpcErr } = await (supabase.rpc as any)(
-          "get_developer_contact_messages",
-          { dev_passkey: activePasskey, p_limit: 200 },
-        );
-
-        if (!rpcErr && rpcMessages && Array.isArray(rpcMessages)) {
-          cmRows = rpcMessages as ContactMessageRow[];
-        } else if (rpcErr) {
-          console.warn("[DeveloperTelemetry] Error loading contact messages via RPC:", rpcErr.message);
+      const accessLogsPromise = (async (): Promise<FailedAttemptRecord[]> => {
+        try {
+          const { data: rpcAccessLogs, error: rpcAccessErr } = await (supabase.rpc as any)(
+            "get_developer_access_logs",
+            { dev_passkey: activePasskey, p_limit: 100 },
+          );
+          if (!rpcAccessErr && rpcAccessLogs && Array.isArray(rpcAccessLogs)) {
+            return rpcAccessLogs as FailedAttemptRecord[];
+          }
+          if (rpcAccessErr) {
+            console.warn(
+              "[DeveloperTelemetry] Error loading access logs via RPC:",
+              rpcAccessErr.message,
+            );
+          }
+          return [];
+        } catch (err) {
+          console.warn("[DeveloperTelemetry] Error loading access logs:", err);
+          return [];
         }
-      } catch (err) {
-        console.warn("[DeveloperTelemetry] Error loading contact messages:", err);
-      }
+      })();
 
-      // 8. Fetch Developer Access Logs (via secure developer RPC)
-      let alRows: FailedAttemptRecord[] = [];
-      try {
-        const { data: rpcAccessLogs, error: rpcAccessErr } = await (supabase.rpc as any)(
-          "get_developer_access_logs",
-          { dev_passkey: activePasskey, p_limit: 100 },
-        );
+      // Phase 1: Render dashboard immediately once fast datasets resolve
+      const [sRows, qRows, profRows, lRows, cmRows, alRows] = await Promise.all([
+        sPromise,
+        qPromise,
+        profilesPromise,
+        loginLogsPromise,
+        contactMessagesPromise,
+        accessLogsPromise,
+        fetchAccountVerificationFromDb().catch(() => {}),
+      ]);
 
-        if (!rpcAccessErr && rpcAccessLogs && Array.isArray(rpcAccessLogs)) {
-          alRows = rpcAccessLogs as FailedAttemptRecord[];
-        } else if (rpcAccessErr) {
-          console.warn("[DeveloperTelemetry] Error loading access logs via RPC:", rpcAccessErr.message);
-        }
-      } catch (err) {
-        console.warn("[DeveloperTelemetry] Error loading access logs:", err);
-      }
-
-      const pingEnd = performance.now();
-      setApiLatencyMs(Math.round(pingEnd - startPing));
-
-      const sRows = (sData as SessionRow[]) || [];
-      const qRows = (qData as QuestionRow[]) || [];
-      const pRows = (pData as ParticipantRow[]) || [];
-      const rRows = (rData as ResponseRow[]) || [];
-
+      setApiLatencyMs(Math.round(performance.now() - startPing));
       setSessions(sRows);
       setQuestions(qRows);
-      setParticipants(pRows);
-      setResponses(rRows);
       setProfiles(profRows);
       setLoginLogs(lRows);
       setContactMessages(cmRows);
       setFailedAttempts(alRows);
+      setLoading(false);
+
+      // Phase 2: Hydrate full participants & responses in parallel right after
+      const [pRows, rRows] = await Promise.all([pPromise, rPromise]);
+      setParticipants(pRows);
+      setResponses(rRows);
 
       // Re-populate audit log history
       const initialLogs: AuditLogItem[] = [];
