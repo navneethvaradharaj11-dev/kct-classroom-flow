@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertOctagon,
@@ -367,6 +367,7 @@ function DeveloperDashboard() {
   >("ALL");
   const [logFilterTag, setLogFilterTag] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [apiLatencyMs, setApiLatencyMs] = useState<number | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [selectedSessionForModal, setSelectedSessionForModal] = useState<SessionRow | null>(null);
@@ -1267,7 +1268,7 @@ function DeveloperDashboard() {
       const totalPages = Math.min(Math.ceil(count / pageSize), maxPages);
       if (totalPages === 0) return [];
       const all: T[] = [];
-      const batchSize = 5;
+      const batchSize = 10;
       for (let start = 0; start < totalPages; start += batchSize) {
         const end = Math.min(start + batchSize, totalPages);
         const batch = await Promise.all(
@@ -2314,14 +2315,108 @@ function DeveloperDashboard() {
     return Array.from(map.values()).sort((a, b) => b.count - a.count);
   }, [filteredSessionsByTime, profiles, participants]);
 
+  // Pre-indexed O(1) lookup maps so search filtering & faculty cards never run O(N²) scans
+  const sessionById = useMemo(() => {
+    const map = new Map<string, SessionRow>();
+    for (const s of sessions) map.set(s.id, s);
+    return map;
+  }, [sessions]);
+
+  const questionById = useMemo(() => {
+    const map = new Map<string, QuestionRow>();
+    for (const q of questions) map.set(q.id, q);
+    return map;
+  }, [questions]);
+
+  const participantById = useMemo(() => {
+    const map = new Map<string, ParticipantRow>();
+    for (const p of participants) map.set(p.id, p);
+    return map;
+  }, [participants]);
+
+  const sessionsByCreator = useMemo(() => {
+    const map = new Map<string, SessionRow[]>();
+    for (const s of sessions) {
+      const cId = s.creator_id || "anonymous";
+      const list = map.get(cId);
+      if (list) list.push(s);
+      else map.set(cId, [s]);
+    }
+    return map;
+  }, [sessions]);
+
+  const questionSearchIndex = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const q of questions) {
+      const t = (q.title || "").toLowerCase();
+      if (!t) continue;
+      const list = map.get(q.session_id);
+      if (list) list.push(t);
+      else map.set(q.session_id, [t]);
+    }
+    return map;
+  }, [questions]);
+
+  const participantSearchIndex = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const p of participants) {
+      const n = (p.name || "").toLowerCase();
+      if (!n) continue;
+      const list = map.get(p.session_id);
+      if (list) list.push(n);
+      else map.set(p.session_id, [n]);
+    }
+    return map;
+  }, [participants]);
+
+  const onlineCreatorsSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const l of loginLogs) {
+      if (!l.logout_time) {
+        if (l.user_id) set.add(l.user_id);
+        if (l.email) set.add(l.email);
+      }
+    }
+    return set;
+  }, [loginLogs]);
+
+  const facultyCardStatsMap = useMemo(() => {
+    const qCountBySession = new Map<string, number>();
+    const qSessionById = new Map<string, string>();
+    for (const q of questions) {
+      qSessionById.set(q.id, q.session_id);
+      qCountBySession.set(q.session_id, (qCountBySession.get(q.session_id) || 0) + 1);
+    }
+
+    const rCountBySession = new Map<string, number>();
+    for (const r of responses) {
+      const sId = qSessionById.get(r.question_id);
+      if (sId) rCountBySession.set(sId, (rCountBySession.get(sId) || 0) + 1);
+    }
+
+    const stats = new Map<
+      string,
+      { liveSessions: number; questionCount: number; responseCount: number }
+    >();
+    for (const s of filteredSessionsByTime) {
+      const cId = s.creator_id || "anonymous";
+      const cur = stats.get(cId) || { liveSessions: 0, questionCount: 0, responseCount: 0 };
+      if (s.status === "live") cur.liveSessions += 1;
+      cur.questionCount += qCountBySession.get(s.id) || 0;
+      cur.responseCount += rCountBySession.get(s.id) || 0;
+      stats.set(cId, cur);
+    }
+    return stats;
+  }, [filteredSessionsByTime, questions, responses]);
+
   // Filtered Sessions for Search Input & Status Filters
   const searchedSessions = useMemo(() => {
     let result = filteredSessionsByTime;
     if (statusFilter !== "ALL") {
       result = result.filter((s) => s.status === statusFilter);
     }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+    if (deferredSearchQuery.trim()) {
+      const q = deferredSearchQuery.toLowerCase();
       result = result.filter((s) => {
         const fac = getFacultyInfo(s.creator_id);
         const matchesTitle = (s.title || "").toLowerCase().includes(q);
@@ -2329,12 +2424,10 @@ function DeveloperDashboard() {
         const matchesCreator = (s.creator_id || "").toLowerCase().includes(q);
         const matchesFacName = (fac?.name || "").toLowerCase().includes(q);
         const matchesFacEmail = (fac?.email || "").toLowerCase().includes(q);
-        const matchesQuestion = questions.some(
-          (qItem) => qItem.session_id === s.id && (qItem.title || "").toLowerCase().includes(q)
-        );
-        const matchesParticipant = participants.some(
-          (p) => p.session_id === s.id && (p.name || "").toLowerCase().includes(q)
-        );
+        const qTitles = questionSearchIndex.get(s.id);
+        const matchesQuestion = qTitles ? qTitles.some((t) => t.includes(q)) : false;
+        const pNames = participantSearchIndex.get(s.id);
+        const matchesParticipant = pNames ? pNames.some((n) => n.includes(q)) : false;
         return (
           matchesTitle ||
           matchesCode ||
@@ -2349,31 +2442,33 @@ function DeveloperDashboard() {
     return result;
   }, [
     filteredSessionsByTime,
-    searchQuery,
+    deferredSearchQuery,
     statusFilter,
     profiles,
     facultyNameOverrides,
-    questions,
-    participants,
+    questionSearchIndex,
+    participantSearchIndex,
   ]);
 
   // Filtered Faculty for Search Input (matches name, email, creator_id, and session metadata)
   const searchedFaculty = useMemo(() => {
-    if (!searchQuery.trim()) return uniqueCreators;
-    const q = searchQuery.toLowerCase();
+    if (!deferredSearchQuery.trim()) return uniqueCreators;
+    const q = deferredSearchQuery.toLowerCase();
     return uniqueCreators.filter((item) => {
       const info = getFacultyInfo(item.creator_id);
       const matchesName = (info.name || "").toLowerCase().includes(q);
       const matchesEmail = (info.email || "").toLowerCase().includes(q);
       const matchesId = (item.creator_id || "").toLowerCase().includes(q);
-      const matchesSession = sessions.some(
-        (s) =>
-          s.creator_id === item.creator_id &&
-          ((s.title || "").toLowerCase().includes(q) || (s.code || "").toLowerCase().includes(q))
-      );
+      const facSessions = sessionsByCreator.get(item.creator_id);
+      const matchesSession = facSessions
+        ? facSessions.some(
+            (s) =>
+              (s.title || "").toLowerCase().includes(q) || (s.code || "").toLowerCase().includes(q),
+          )
+        : false;
       return matchesName || matchesEmail || matchesId || matchesSession;
     });
-  }, [uniqueCreators, searchQuery, sessions, profiles, facultyNameOverrides]);
+  }, [uniqueCreators, deferredSearchQuery, sessionsByCreator, profiles, facultyNameOverrides]);
 
   // Listen for account verification updates across tabs and local events
   useEffect(() => {
@@ -2518,10 +2613,10 @@ function DeveloperDashboard() {
     if (questionTypeFilter !== "ALL") {
       result = result.filter((q) => q.type === questionTypeFilter);
     }
-    if (searchQuery.trim()) {
-      const qStr = searchQuery.toLowerCase();
+    if (deferredSearchQuery.trim()) {
+      const qStr = deferredSearchQuery.toLowerCase();
       result = result.filter((q) => {
-        const parentSession = sessions.find((s) => s.id === q.session_id);
+        const parentSession = sessionById.get(q.session_id);
         const faculty = parentSession ? getFacultyInfo(parentSession.creator_id) : null;
         return (
           (q.title || "").toLowerCase().includes(qStr) ||
@@ -2537,8 +2632,8 @@ function DeveloperDashboard() {
   }, [
     filteredQuestionsByTime,
     questionTypeFilter,
-    searchQuery,
-    sessions,
+    deferredSearchQuery,
+    sessionById,
     profiles,
     facultyNameOverrides,
   ]);
@@ -2546,13 +2641,13 @@ function DeveloperDashboard() {
   // Filtered Submissions for Search Input
   const searchedResponses = useMemo(() => {
     let result = filteredResponsesByTime;
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+    if (deferredSearchQuery.trim()) {
+      const q = deferredSearchQuery.toLowerCase();
       result = result.filter((r) => {
         const answerText = typeof r.answer === "string" ? r.answer : JSON.stringify(r.answer || "");
-        const qItem = questions.find((item) => item.id === r.question_id);
-        const pItem = participants.find((item) => item.id === r.participant_id);
-        const sItem = qItem ? sessions.find((s) => s.id === qItem.session_id) : null;
+        const qItem = questionById.get(r.question_id);
+        const pItem = participantById.get(r.participant_id);
+        const sItem = qItem ? sessionById.get(qItem.session_id) : undefined;
         const fac = sItem ? getFacultyInfo(sItem.creator_id) : null;
         return (
           answerText.toLowerCase().includes(q) ||
@@ -2568,10 +2663,10 @@ function DeveloperDashboard() {
     return result;
   }, [
     filteredResponsesByTime,
-    searchQuery,
-    questions,
-    participants,
-    sessions,
+    deferredSearchQuery,
+    questionById,
+    participantById,
+    sessionById,
     profiles,
     facultyNameOverrides,
   ]);
@@ -4523,23 +4618,17 @@ function DeveloperDashboard() {
                     ) : (
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {searchedFaculty.map((item) => {
-                const facultySessions = filteredSessionsByTime.filter(
-                  (s) => s.creator_id === item.creator_id,
-                );
-                const facultyLiveSessions = facultySessions.filter(
-                  (s) => s.status === "live",
-                ).length;
-                const facultySessIds = new Set(facultySessions.map((s) => s.id));
-                const facultyQuestions = questions.filter((q) => facultySessIds.has(q.session_id));
-                const facultyQIds = new Set(facultyQuestions.map((q) => q.id));
-                const facultyResponsesCount = responses.filter((r) =>
-                  facultyQIds.has(r.question_id),
-                ).length;
-                const isOnline = loginLogs.some(
-                  (l) =>
-                    (l.user_id === item.creator_id || l.email === item.profile?.email) &&
-                    !l.logout_time,
-                );
+                const cardStats = facultyCardStatsMap.get(item.creator_id) || {
+                  liveSessions: 0,
+                  questionCount: 0,
+                  responseCount: 0,
+                };
+                const facultyLiveSessions = cardStats.liveSessions;
+                const facultyQuestionsCount = cardStats.questionCount;
+                const facultyResponsesCount = cardStats.responseCount;
+                const isOnline =
+                  onlineCreatorsSet.has(item.creator_id) ||
+                  (item.profile?.email ? onlineCreatorsSet.has(item.profile.email) : false);
 
                 return (
                   <div
@@ -4651,7 +4740,7 @@ function DeveloperDashboard() {
                           Questions Created
                         </span>
                         <strong className="text-cyan-400 text-sm font-extrabold">
-                          {facultyQuestions.length} Qs
+                          {facultyQuestionsCount} Qs
                         </strong>
                       </div>
                       <div>
