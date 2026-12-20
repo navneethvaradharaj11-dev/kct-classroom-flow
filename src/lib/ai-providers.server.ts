@@ -54,7 +54,7 @@ export const PROVIDER_DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
   },
   gemini: {
     label: "Google Gemini",
-    url: "https://generativelanguage.googleapis.com/v1beta/openai/v1/chat/completions",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
     defaultModel: "gemini-2.5-flash",
     keysEnv: "GEMINI_API_KEYS",
     modelEnv: "GEMINI_MODEL",
