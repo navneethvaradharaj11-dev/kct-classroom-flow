@@ -2202,7 +2202,7 @@ function DeveloperDashboard() {
       result = result.filter((l) => l.sourceType === "login");
     }
 
-    const q = (loginSearchQuery || searchQuery).toLowerCase().trim();
+    const q = (loginSearchQuery || deferredSearchQuery).toLowerCase().trim();
     if (q) {
       result = result.filter((l) => {
         const email = (l.email || "").toLowerCase();
@@ -2227,7 +2227,7 @@ function DeveloperDashboard() {
       });
     }
     return result;
-  }, [filteredUnifiedLogsByTime, activitySourceFilter, loginSearchQuery, searchQuery]);
+  }, [filteredUnifiedLogsByTime, activitySourceFilter, loginSearchQuery, deferredSearchQuery]);
 
   // Backward compatible aliases
   const filteredLoginLogsByTime = filteredUnifiedLogsByTime;
@@ -2368,10 +2368,10 @@ function DeveloperDashboard() {
     >();
     filteredSessionsByTime.forEach((s) => {
       const cId = s.creator_id || "anonymous";
-      const sessParts = participants.filter((p) => p.session_id === s.id).length;
+      const sessParts = participantsBySession.get(s.id)?.length || 0;
       const existing = map.get(cId) || {
         creator_id: cId,
-        profile: profiles.find((p) => p.id === cId),
+        profile: profileById.get(cId),
         count: 0,
         totalStudents: 0,
         lastActive: s.created_at || new Date().toISOString(),
@@ -2384,7 +2384,7 @@ function DeveloperDashboard() {
       map.set(cId, existing);
     });
     return Array.from(map.values()).sort((a, b) => b.count - a.count);
-  }, [filteredSessionsByTime, profiles, participants]);
+  }, [filteredSessionsByTime, profileById, participantsBySession]);
 
   // Pre-indexed O(1) lookup maps so search filtering & faculty cards never run O(N²) scans
   const sessionById = useMemo(() => {
@@ -2569,7 +2569,7 @@ function DeveloperDashboard() {
     for (const p of profiles) {
       const email = p.email || "";
       const verified = isAccountVerified(p.id, email);
-      const sessionCount = sessions.filter((s) => s.creator_id === p.id).length;
+      const sessionCount = sessionsByCreator.get(p.id)?.length || 0;
       map.set(p.id, {
         uid: p.id,
         name: formatDisplayName(p.full_name, email, p.id),
@@ -2612,7 +2612,7 @@ function DeveloperDashboard() {
         email,
         avatarUrl: u.photoURL,
         createdAt: u.metadata?.creationTime || null,
-        sessionCount: sessions.filter((s) => s.creator_id === u.uid).length,
+        sessionCount: sessionsByCreator.get(u.uid)?.length || 0,
         isVerified: verified,
         verifiedRecord: getAccountVerificationDetails(u.uid, email),
       });
@@ -2746,13 +2746,13 @@ function DeveloperDashboard() {
   const filteredAuditLogs = useMemo(() => {
     return auditLogs.filter((log) => {
       if (logFilterTag !== "ALL" && log.tag !== logFilterTag) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
+      if (deferredSearchQuery.trim()) {
+        const q = deferredSearchQuery.toLowerCase();
         return log.msg.toLowerCase().includes(q) || log.id.toLowerCase().includes(q);
       }
       return true;
     });
-  }, [auditLogs, logFilterTag, searchQuery]);
+  }, [auditLogs, logFilterTag, deferredSearchQuery]);
 
   if (!mounted) {
     return (
@@ -4959,7 +4959,7 @@ function DeveloperDashboard() {
                       </td>
                     </tr>
                   ) : (
-                    filteredVerificationAccounts.map((acc) => (
+                    filteredVerificationAccounts.slice(0, 100).map((acc) => (
                       <tr key={acc.uid} className="hover:bg-accent/30 transition-colors">
                         <td className="py-3 px-4 font-bold text-foreground">
                           <div className="flex items-center gap-2">
@@ -5759,7 +5759,7 @@ function DeveloperDashboard() {
                                 </td>
                               </tr>
                             ) : (
-                              searchedUnifiedLogs.map((log) => {
+                              searchedUnifiedLogs.slice(0, 100).map((log) => {
                                 const isOnline =
                                   log.status === "active" || (!log.logout_time && log.sourceType === "login");
                                 const isTeaching = log.sourceType === "teaching_session";
