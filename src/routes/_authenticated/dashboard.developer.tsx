@@ -1268,7 +1268,7 @@ function DeveloperDashboard() {
       const totalPages = Math.min(Math.ceil(count / pageSize), maxPages);
       if (totalPages === 0) return [];
       const all: T[] = [];
-      const batchSize = 15;
+      const batchSize = 4;
       for (let start = 0; start < totalPages; start += batchSize) {
         const end = Math.min(start + batchSize, totalPages);
         const batch = await Promise.all(
@@ -1464,10 +1464,25 @@ function DeveloperDashboard() {
       setFailedAttempts(alRows);
       setLoading(false);
 
-      // Phase 2: Hydrate full participants & responses in parallel right after
-      const [pRows, rRows] = await Promise.all([pPromise, rPromise]);
-      setParticipants(pRows);
-      setResponses(rRows);
+      // Phase 2: Hydrate participants & responses independently so neither blocks the other
+      const [pSettled, rSettled] = await Promise.allSettled([
+        pPromise.then((rows) => {
+          setParticipants(rows);
+          return rows;
+        }),
+        rPromise.then((rows) => {
+          setResponses(rows);
+          return rows;
+        }),
+      ]);
+      const pRows = pSettled.status === "fulfilled" ? pSettled.value : [];
+      const rRows = rSettled.status === "fulfilled" ? rSettled.value : [];
+      if (pSettled.status === "rejected") {
+        console.warn("[DeveloperTelemetry] Error hydrating participants:", pSettled.reason);
+      }
+      if (rSettled.status === "rejected") {
+        console.warn("[DeveloperTelemetry] Error hydrating responses:", rSettled.reason);
+      }
 
       // Re-populate audit log history
       const initialLogs: AuditLogItem[] = [];
