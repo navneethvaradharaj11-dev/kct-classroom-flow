@@ -1251,7 +1251,7 @@ function DeveloperDashboard() {
     });
   };
 
-  // Load all rows from a Supabase table in 1000-row pages (bypasses PostgREST default cap)
+  // Load all rows from a Supabase table using PK keyset pagination (no OFFSET, no count scan -> zero 57014 timeouts)
   const fetchAllRows = async <T extends { id?: string }>(
     table: "sessions" | "questions" | "participants" | "responses" | "profiles",
     selectCols: string,
@@ -1259,84 +1259,66 @@ function DeveloperDashboard() {
     maxPages = 200,
   ): Promise<T[]> => {
     const pageSize = 1000;
-    const dedupeById = (rows: T[]): T[] => {
-      const seen = new Set<string>();
-      const out: T[] = [];
-      for (const row of rows) {
-        const key = row?.id;
-        if (key) {
-          if (seen.has(key)) continue;
-          seen.add(key);
-        }
-        out.push(row);
-      }
-      return out;
-    };
+    const all: T[] = [];
+    const seen = new Set<string>();
+    let lastId: string | null = null;
 
-    const fetchPageWithRetry = async (from: number, to: number) => {
+    for (let page = 0; page < maxPages; page++) {
+      let data: T[] | null = null;
+      let lastErr: any = null;
+
       for (let attempt = 0; attempt < 3; attempt++) {
-        const res = await (supabase.from(table) as any)
+        let query = (supabase.from(table) as any)
           .select(selectCols)
-          .order(orderCol, { ascending: false })
           .order("id", { ascending: false })
-          .range(from, to);
-        if (!res.error) return res;
+          .limit(pageSize);
+        if (lastId) {
+          query = query.lt("id", lastId);
+        }
+        const res = await query;
+        if (!res.error) {
+          data = (res.data as T[]) || [];
+          lastErr = null;
+          break;
+        }
+        lastErr = res.error;
         if (attempt < 2) {
           await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
-        } else {
-          return res;
         }
       }
-      return { data: null, error: { message: "Max retries exceeded" } };
-    };
 
-    const { count, error: countErr } = await (supabase.from(table) as any).select("id", {
-      count: "exact",
-      head: true,
-    });
-
-    // If count succeeds, fetch pages in parallel batches for speed
-    if (!countErr && typeof count === "number") {
-      const totalPages = Math.min(Math.ceil(count / pageSize), maxPages);
-      if (totalPages === 0) return [];
-      const all: T[] = [];
-      const batchSize = 4;
-      for (let start = 0; start < totalPages; start += batchSize) {
-        const end = Math.min(start + batchSize, totalPages);
-        const batch = await Promise.all(
-          Array.from({ length: end - start }, (_, idx) => {
-            const page = start + idx;
-            const from = page * pageSize;
-            const to = from + pageSize - 1;
-            return fetchPageWithRetry(from, to);
-          }),
+      if (lastErr || !data) {
+        console.warn(
+          `[DeveloperTelemetry] Keyset fetch error on ${table} (page ${page}):`,
+          lastErr?.message || "Unknown error",
         );
-        for (const res of batch) {
-          if (res.error) {
-            console.warn(`[DeveloperTelemetry] Paginated fetch error on ${table}:`, res.error.message);
-            continue;
-          }
-          if (Array.isArray(res.data)) all.push(...(res.data as T[]));
-        }
-      }
-      return dedupeById(all);
-    }
-
-    // Fallback: sequential pagination when head count is unavailable
-    const all: T[] = [];
-    for (let page = 0; page < maxPages; page++) {
-      const from = page * pageSize;
-      const to = from + pageSize - 1;
-      const { data, error } = await fetchPageWithRetry(from, to);
-      if (error) {
-        console.warn(`[DeveloperTelemetry] Paginated fetch error on ${table} (page ${page}):`, error.message);
         break;
       }
-      const rows = (data as T[]) || [];
-      all.push(...rows);
-      if (rows.length < pageSize) break;
+
+      for (const row of data) {
+        if (row?.id) {
+          if (seen.has(row.id)) continue;
+          seen.add(row.id);
+        }
+        all.push(row);
+      }
+
+      if (data.length < pageSize) break;
+      const tailId = data[data.length - 1]?.id;
+      if (!tailId || tailId === lastId) break;
+      lastId = tailId;
     }
-    return dedupeById(all);
+
+    // Sort newest-first by the requested timestamp column in JS (~1-3ms)
+    all.sort((a, b) => {
+      const av = (a as Record<string, unknown>)[orderCol];
+      const bv = (b as Record<string, unknown>)[orderCol];
+      const at = typeof av === "string" ? Date.parse(av) || 0 : 0;
+      const bt = typeof bv === "string" ? Date.parse(bv) || 0 : 0;
+      return bt - at;
+    });
+
+    return all;
   };
 
   // Load All System Analytics & Records

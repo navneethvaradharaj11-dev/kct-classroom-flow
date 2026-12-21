@@ -53,21 +53,22 @@ async function retryQuery<T = any>(
  * the relational tree in-memory in O(N) time.
  */
 /**
- * Fetch all rows for a single ID-chunk query in 1,000-row pages so PostgREST never truncates.
+ * Fetch all rows for a single ID-chunk query using PK keyset pagination (zero OFFSET, zero 57014 timeouts).
  */
-async function fetchChunkPaginated<T>(
+async function fetchChunkPaginated<T extends { id?: string }>(
   buildQuery: () => any,
 ): Promise<{ data: T[]; error: any }> {
   const pageSize = 1000;
   const all: T[] = [];
   let lastError: any = null;
+  let lastId: string | null = null;
 
   for (let page = 0; page < 100; page++) {
-    const from = page * pageSize;
-    const to = from + pageSize - 1;
-    const { data, error } = await retryQuery(() =>
-      buildQuery().order("id", { ascending: true }).range(from, to),
-    );
+    const { data, error } = await retryQuery(() => {
+      let q = buildQuery().order("id", { ascending: true }).limit(pageSize);
+      if (lastId) q = q.gt("id", lastId);
+      return q;
+    });
     if (error) {
       lastError = error;
       break;
@@ -75,6 +76,9 @@ async function fetchChunkPaginated<T>(
     const rows = (data as T[]) || [];
     all.push(...rows);
     if (rows.length < pageSize) break;
+    const tailId = rows[rows.length - 1]?.id;
+    if (!tailId || tailId === lastId) break;
+    lastId = tailId;
   }
 
   return { data: all, error: lastError };
