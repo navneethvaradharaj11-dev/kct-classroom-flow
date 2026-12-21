@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertOctagon,
@@ -1235,7 +1235,7 @@ function DeveloperDashboard() {
     const logIso = isoDate || new Date().toISOString();
     setAuditLogs((prev) => {
       const nextIdx = prev.length + 1;
-      return [
+      const next = [
         {
           index: nextIdx,
           id: `LOG-${String(nextIdx).padStart(4, "0")}`,
@@ -1247,6 +1247,7 @@ function DeveloperDashboard() {
         },
         ...prev,
       ];
+      return next.length > 200 ? next.slice(0, 200) : next;
     });
   };
 
@@ -1854,20 +1855,44 @@ function DeveloperDashboard() {
     }
   };
 
+  const pendingParticipantsRef = useRef<ParticipantRow[]>([]);
+  const pendingResponsesRef = useRef<ResponseRow[]>([]);
+
   useEffect(() => {
     if (!isAuthenticated) return;
     loadData();
 
+    const flushTimer = setInterval(() => {
+      if (pendingParticipantsRef.current.length > 0) {
+        const batch = pendingParticipantsRef.current.splice(0);
+        setParticipants((prev) => [...batch.reverse(), ...prev]);
+      }
+      if (pendingResponsesRef.current.length > 0) {
+        const batch = pendingResponsesRef.current.splice(0);
+        setResponses((prev) => [...batch.reverse(), ...prev]);
+      }
+    }, 2000);
+
     const sysChannel = supabase
       .channel("dev-telemetry-suite")
       .on("postgres_changes", { event: "*", schema: "public", table: "sessions" }, (payload) => {
-        const s = payload.new as SessionRow;
+        const s = payload.new as SessionRow | undefined;
+        const oldS = payload.old as { id?: string } | undefined;
         addAuditLog(
-          `Session state updated: '${s?.title || (payload.old as SessionRow)?.id}' -> [Status: ${s?.status}]`,
+          `Session state updated: '${s?.title || oldS?.id || "Session"}' -> [Status: ${s?.status || payload.eventType}]`,
           "SESSION",
           "success",
         );
-        loadData();
+        if (payload.eventType === "DELETE" && oldS?.id) {
+          setSessions((prev) => prev.filter((item) => item.id !== oldS.id));
+        } else if (s?.id) {
+          setSessions((prev) => {
+            const exists = prev.some((item) => item.id === s.id);
+            return exists
+              ? prev.map((item) => (item.id === s.id ? { ...item, ...s } : item))
+              : [s, ...prev];
+          });
+        }
       })
       .on(
         "postgres_changes",
@@ -1875,7 +1900,7 @@ function DeveloperDashboard() {
         (payload) => {
           const p = payload.new as ParticipantRow;
           addAuditLog(`Live Student '${p?.name || "Student"}' joined session`, "AUTH", "info");
-          setParticipants((prev) => [p, ...prev]);
+          if (p?.id) pendingParticipantsRef.current.push(p);
         },
       )
       .on(
@@ -1914,17 +1939,27 @@ function DeveloperDashboard() {
         (payload) => {
           const r = payload.new as ResponseRow;
           addAuditLog(`New response received: '${r?.answer || ""}'`, "RESPONSE", "success");
-          setResponses((prev) => [r, ...prev]);
+          if (r?.id) pendingResponsesRef.current.push(r);
         },
       )
       .on("postgres_changes", { event: "*", schema: "public", table: "login_logs" }, (payload) => {
-        const l = payload.new as LoginLogRow;
+        const l = payload.new as LoginLogRow | undefined;
+        const oldL = payload.old as { id?: string } | undefined;
         addAuditLog(
           `Faculty Authentication Event: ${l?.email || "Faculty"} logged in/updated`,
           "AUTH",
           "info",
         );
-        loadData();
+        if (payload.eventType === "DELETE" && oldL?.id) {
+          setLoginLogs((prev) => prev.filter((item) => item.id !== oldL.id));
+        } else if (l?.id) {
+          setLoginLogs((prev) => {
+            const exists = prev.some((item) => item.id === l.id);
+            return exists
+              ? prev.map((item) => (item.id === l.id ? { ...item, ...l } : item))
+              : [l, ...prev];
+          });
+        }
       })
       .on(
         "postgres_changes",
@@ -1942,6 +1977,7 @@ function DeveloperDashboard() {
       .subscribe();
 
     return () => {
+      clearInterval(flushTimer);
       supabase.removeChannel(sysChannel);
     };
   }, [isAuthenticated]);

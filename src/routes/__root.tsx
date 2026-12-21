@@ -240,11 +240,8 @@ function RootComponent() {
     };
 
     const runChecks = () => {
-      if (checkDimensions()) {
-        setIsDevToolsBlocked(true);
-      } else {
-        setIsDevToolsBlocked(false);
-      }
+      const blocked = checkDimensions();
+      setIsDevToolsBlocked((prev) => (prev === blocked ? prev : blocked));
     };
 
     window.addEventListener("contextmenu", handleContextMenu, { capture: true });
@@ -252,7 +249,7 @@ function RootComponent() {
     window.addEventListener("resize", runChecks);
 
     runChecks();
-    const intervalId = setInterval(runChecks, 400);
+    const intervalId = setInterval(runChecks, 2000);
 
     return () => {
       window.removeEventListener("contextmenu", handleContextMenu, { capture: true } as any);
