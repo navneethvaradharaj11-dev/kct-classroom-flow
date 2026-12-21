@@ -1252,13 +1252,44 @@ function DeveloperDashboard() {
   };
 
   // Load all rows from a Supabase table in 1000-row pages (bypasses PostgREST default cap)
-  const fetchAllRows = async <T,>(
+  const fetchAllRows = async <T extends { id?: string }>(
     table: "sessions" | "questions" | "participants" | "responses" | "profiles",
     selectCols: string,
     orderCol: string,
     maxPages = 200,
   ): Promise<T[]> => {
     const pageSize = 1000;
+    const dedupeById = (rows: T[]): T[] => {
+      const seen = new Set<string>();
+      const out: T[] = [];
+      for (const row of rows) {
+        const key = row?.id;
+        if (key) {
+          if (seen.has(key)) continue;
+          seen.add(key);
+        }
+        out.push(row);
+      }
+      return out;
+    };
+
+    const fetchPageWithRetry = async (from: number, to: number) => {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const res = await (supabase.from(table) as any)
+          .select(selectCols)
+          .order(orderCol, { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to);
+        if (!res.error) return res;
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+        } else {
+          return res;
+        }
+      }
+      return { data: null, error: { message: "Max retries exceeded" } };
+    };
+
     const { count, error: countErr } = await (supabase.from(table) as any).select("id", {
       count: "exact",
       head: true,
@@ -1277,10 +1308,7 @@ function DeveloperDashboard() {
             const page = start + idx;
             const from = page * pageSize;
             const to = from + pageSize - 1;
-            return (supabase.from(table) as any)
-              .select(selectCols)
-              .order(orderCol, { ascending: false })
-              .range(from, to);
+            return fetchPageWithRetry(from, to);
           }),
         );
         for (const res of batch) {
@@ -1291,7 +1319,7 @@ function DeveloperDashboard() {
           if (Array.isArray(res.data)) all.push(...(res.data as T[]));
         }
       }
-      return all;
+      return dedupeById(all);
     }
 
     // Fallback: sequential pagination when head count is unavailable
@@ -1299,10 +1327,7 @@ function DeveloperDashboard() {
     for (let page = 0; page < maxPages; page++) {
       const from = page * pageSize;
       const to = from + pageSize - 1;
-      const { data, error } = await (supabase.from(table) as any)
-        .select(selectCols)
-        .order(orderCol, { ascending: false })
-        .range(from, to);
+      const { data, error } = await fetchPageWithRetry(from, to);
       if (error) {
         console.warn(`[DeveloperTelemetry] Paginated fetch error on ${table} (page ${page}):`, error.message);
         break;
@@ -1311,7 +1336,7 @@ function DeveloperDashboard() {
       all.push(...rows);
       if (rows.length < pageSize) break;
     }
-    return all;
+    return dedupeById(all);
   };
 
   // Load All System Analytics & Records

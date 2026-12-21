@@ -52,6 +52,34 @@ async function retryQuery<T = any>(
  * using performant parallel batch queries with chunking and retries, and hydrates
  * the relational tree in-memory in O(N) time.
  */
+/**
+ * Fetch all rows for a single ID-chunk query in 1,000-row pages so PostgREST never truncates.
+ */
+async function fetchChunkPaginated<T>(
+  buildQuery: () => any,
+): Promise<{ data: T[]; error: any }> {
+  const pageSize = 1000;
+  const all: T[] = [];
+  let lastError: any = null;
+
+  for (let page = 0; page < 100; page++) {
+    const from = page * pageSize;
+    const to = from + pageSize - 1;
+    const { data, error } = await retryQuery(() =>
+      buildQuery().order("id", { ascending: true }).range(from, to),
+    );
+    if (error) {
+      lastError = error;
+      break;
+    }
+    const rows = (data as T[]) || [];
+    all.push(...rows);
+    if (rows.length < pageSize) break;
+  }
+
+  return { data: all, error: lastError };
+}
+
 export async function fetchFacultyReports(
   creatorId: string,
   sessionId?: string
@@ -92,23 +120,23 @@ export async function fetchFacultyReports(
   const [partChunkResults, questChunkResults] = await Promise.all([
     Promise.all(
       sessionChunks.map((chunk) =>
-        retryQuery(() =>
+        fetchChunkPaginated<Participant & { session_id: string }>(() =>
           supabase
             .from("participants")
             .select("id, session_id, name, joined_at")
-            .in("session_id", chunk)
-        )
-      )
+            .in("session_id", chunk),
+        ),
+      ),
     ),
     Promise.all(
       sessionChunks.map((chunk) =>
-        retryQuery(() =>
+        fetchChunkPaginated<Omit<Question, "responses"> & { session_id: string }>(() =>
           supabase
             .from("questions")
             .select("id, session_id, title, type, options, correct_answer, order_index, points")
-            .in("session_id", chunk)
-        )
-      )
+            .in("session_id", chunk),
+        ),
+      ),
     ),
   ]);
 
@@ -143,13 +171,13 @@ export async function fetchFacultyReports(
 
     const respChunkResults = await Promise.all(
       questionChunks.map((chunk) =>
-        retryQuery(() =>
+        fetchChunkPaginated<Response & { question_id: string }>(() =>
           supabase
             .from("responses")
             .select("id, question_id, answer, participant_id, created_at")
-            .in("question_id", chunk)
-        )
-      )
+            .in("question_id", chunk),
+        ),
+      ),
     );
 
     for (const res of respChunkResults) {
