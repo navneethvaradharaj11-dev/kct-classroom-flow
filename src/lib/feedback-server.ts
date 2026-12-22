@@ -7,7 +7,12 @@
  */
 
 import { createServerFn } from "@tanstack/react-start";
-import type { FeedbackSubmissionInput, FeedbackSubmissionOutput } from "./feedback-handler.server";
+import type {
+  FeedbackReplyInput,
+  FeedbackSubmissionInput,
+  FeedbackSubmissionOutput,
+} from "./feedback-handler.server";
+import type { EmailSendResult } from "./email.server";
 
 export const submitFeedbackServerFn = createServerFn({ method: "POST" })
   .validator((data: FeedbackSubmissionInput) => data)
@@ -35,5 +40,29 @@ export const submitFeedbackServerFn = createServerFn({ method: "POST" })
       });
       setResponseStatus(500);
       throw new Error("Failed to process feedback submission.");
+    }
+  });
+
+export const sendFeedbackReplyServerFn = createServerFn({ method: "POST" })
+  .validator((data: FeedbackReplyInput & { authToken: string }) => data)
+  .handler(async ({ data }): Promise<EmailSendResult> => {
+    const [{ setResponseStatus }, handlerModule] = await Promise.all([
+      import("@tanstack/react-start/server"),
+      import("./feedback-handler.server"),
+    ]);
+
+    try {
+      const headers = {
+        get: (name: string) =>
+          name.toLowerCase() === "authorization" ? `Bearer ${data.authToken}` : null,
+      };
+      return await handlerModule.handleFeedbackReply(data, headers);
+    } catch (err) {
+      if (err instanceof handlerModule.FeedbackSubmissionError) {
+        setResponseStatus(err.status);
+        throw err;
+      }
+      setResponseStatus(500);
+      throw new Error("Failed to send reply email.");
     }
   });

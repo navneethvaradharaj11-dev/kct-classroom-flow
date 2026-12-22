@@ -280,6 +280,8 @@ function DeveloperDashboard() {
   const [selectedContactMessage, setSelectedContactMessage] = useState<ContactMessageRow | null>(
     null,
   );
+  const [replyDraft, setReplyDraft] = useState("");
+  const [sendingReply, setSendingReply] = useState(false);
   const [deletingMessage, setDeletingMessage] = useState<ContactMessageRow | null>(null);
   const [isDeletingMessage, setIsDeletingMessage] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
@@ -1832,6 +1834,71 @@ function DeveloperDashboard() {
     } catch (err: any) {
       console.error("Failed to update message status:", err);
       toast.error(`Failed to update message: ${err?.message || "Unknown error"}`);
+    }
+  };
+
+  const buildMailtoReplyUrl = (msg: ContactMessageRow, bodyText?: string) => {
+    const subj = encodeURIComponent(`Re: ${msg.subject || "KCT PULSE Feedback"}`);
+    const body = encodeURIComponent(
+      bodyText?.trim()
+        ? `${bodyText.trim()}\n\n---\nOn ${msg.created_at}, ${msg.name} wrote:\n${msg.message}`
+        : `Hi ${msg.name},\n\n\n\n---\nOriginal feedback:\n${msg.message}`,
+    );
+    return `mailto:${msg.email}?subject=${subj}&body=${body}`;
+  };
+
+  const handleSendFeedbackReply = async () => {
+    if (!selectedContactMessage) return;
+    const text = replyDraft.trim();
+    if (text.length < 2) {
+      toast.error("Please enter a reply message.");
+      return;
+    }
+
+    setSendingReply(true);
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) {
+        toast.error("Please sign in again to send replies.");
+        return;
+      }
+
+      const { sendFeedbackReplyServerFn } = await import("@/lib/feedback-server");
+      const res = await sendFeedbackReplyServerFn({
+        data: {
+          authToken: token,
+          to: selectedContactMessage.email,
+          toName: selectedContactMessage.name,
+          subject: selectedContactMessage.subject || "KCT PULSE Feedback",
+          replyText: text,
+          originalMessage: selectedContactMessage.message,
+        },
+      });
+
+      if (res.sent) {
+        toast.success(`Reply sent to ${selectedContactMessage.email}!`);
+        addAuditLog(
+          `Replied by email to ${selectedContactMessage.email} (${selectedContactMessage.id.slice(0, 8)})`,
+          "SYSTEM",
+          "success",
+        );
+        if (selectedContactMessage.status === "unread") {
+          await handleUpdateMessageStatus(selectedContactMessage.id, "read");
+        }
+        setReplyDraft("");
+        setSelectedContactMessage(null);
+      } else {
+        window.open(buildMailtoReplyUrl(selectedContactMessage, text), "_blank", "noopener,noreferrer");
+        toast.info(
+          res.configured
+            ? `Opened mail app fallback (${res.error || "domain verification required for direct send"}).`
+            : "RESEND_API_KEY not set — opened your mail app with the reply pre-filled.",
+        );
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to send reply email.");
+    } finally {
+      setSendingReply(false);
     }
   };
 
@@ -7566,6 +7633,48 @@ function DeveloperDashboard() {
                         <span className="text-foreground font-semibold uppercase shrink-0">
                           {selectedContactMessage.status}
                         </span>
+                      </div>
+                    </div>
+
+                    {/* Direct Email Reply Box */}
+                    <div className="bg-card/55 border border-border/70 rounded-xl p-3.5 space-y-2.5 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-muted-foreground uppercase text-[10px] tracking-wider flex items-center gap-1.5">
+                          <Mail className="h-3 w-3 text-primary shrink-0" /> Reply to{" "}
+                          {selectedContactMessage.email}
+                        </span>
+                        <a
+                          href={buildMailtoReplyUrl(selectedContactMessage, replyDraft)}
+                          className="text-[11px] font-semibold text-primary hover:underline shrink-0"
+                        >
+                          Open in Mail App ↗
+                        </a>
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={replyDraft}
+                        onChange={(e) => setReplyDraft(e.target.value)}
+                        placeholder={`Write your reply to ${selectedContactMessage.name}...`}
+                        className="w-full rounded-lg border border-border/70 bg-background/70 px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 resize-y"
+                      />
+                      <div className="flex justify-end">
+                        <Button
+                          type="button"
+                          onClick={handleSendFeedbackReply}
+                          disabled={sendingReply || replyDraft.trim().length < 2}
+                          size="sm"
+                          className="gradient-bg text-xs font-semibold gap-1.5"
+                        >
+                          {sendingReply ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Sending...
+                            </>
+                          ) : (
+                            <>
+                              <Mail className="h-3.5 w-3.5" /> Send Email Reply
+                            </>
+                          )}
+                        </Button>
                       </div>
                     </div>
                   </div>

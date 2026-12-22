@@ -17,6 +17,11 @@
 
 import { validateFeedbackPayload } from "./feedback-validator";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  sendFeedbackNotificationEmail,
+  sendFeedbackReplyEmail,
+  type EmailSendResult,
+} from "./email.server";
 
 export interface FeedbackSubmissionInput {
   name: string;
@@ -154,6 +159,12 @@ export interface FeedbackHandlerDependencies {
     status: string;
   }) => Promise<{ error: { message: string } | null }>;
   fetchFn?: typeof fetch;
+  notifyEmail?: (params: {
+    name: string;
+    email: string;
+    subject: string;
+    message: string;
+  }) => Promise<EmailSendResult>;
 }
 
 export async function handleFeedbackSubmission(
@@ -253,9 +264,100 @@ export async function handleFeedbackSubmission(
     }
   }
 
+  // 6. Forward notification email to navneeth.25it@kct.ac.in (non-blocking for DB success)
+  try {
+    const emailResult = deps.notifyEmail
+      ? await deps.notifyEmail({
+          name: safeName,
+          email: safeEmail,
+          subject,
+          message: safeMessage,
+        })
+      : await sendFeedbackNotificationEmail(
+          {
+            name: safeName,
+            email: safeEmail,
+            subject,
+            message: safeMessage,
+          },
+          deps.fetchFn ?? fetch,
+        );
+    if (!emailResult.sent && emailResult.configured) {
+      console.warn("[Feedback] Email notification skipped/failed:", emailResult.error);
+    }
+  } catch (err) {
+    console.warn("[Feedback] Email notification error:", err);
+  }
+
   return {
     success: true,
     delivered: true,
     message: "Feedback submitted successfully.",
   };
+}
+
+export interface FeedbackReplyInput {
+  to: string;
+  toName: string;
+  subject: string;
+  replyText: string;
+  originalMessage: string;
+}
+
+export async function handleFeedbackReply(
+  input: FeedbackReplyInput,
+  headers: { get: (name: string) => string | null | undefined },
+): Promise<EmailSendResult> {
+  const authHeader = headers.get("authorization") || headers.get("Authorization");
+  const {
+    AuthError,
+    createGoogleJwksProvider,
+    extractBearerToken,
+    resolveFirebaseProjectId,
+    verifyFirebaseIdToken,
+  } = await import("./firebase-token.server");
+  const { checkAdminViaSupabase } = await import("./ai-handlers.server");
+
+  let token: string;
+  let identity;
+  try {
+    token = extractBearerToken(authHeader);
+    const env = process.env as Record<string, string | undefined>;
+    identity = await verifyFirebaseIdToken(token, {
+      projectId: resolveFirebaseProjectId(env),
+      getKeys: createGoogleJwksProvider(fetch),
+    });
+  } catch (err) {
+    if (err instanceof AuthError) {
+      throw new FeedbackSubmissionError(err.status, err.message);
+    }
+    throw new FeedbackSubmissionError(401, "Authentication required.");
+  }
+
+  const isAdmin = await checkAdminViaSupabase(
+    process.env as Record<string, string | undefined>,
+    token,
+    identity,
+    fetch,
+  );
+  if (!isAdmin) {
+    throw new FeedbackSubmissionError(403, "Administrator access is required.");
+  }
+
+  const to = (input.to || "").trim();
+  const replyText = (input.replyText || "").trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    throw new FeedbackSubmissionError(400, "Invalid recipient email address.");
+  }
+  if (replyText.length < 2 || replyText.length > 5000) {
+    throw new FeedbackSubmissionError(400, "Reply message must be between 2 and 5000 characters.");
+  }
+
+  return sendFeedbackReplyEmail({
+    to,
+    toName: (input.toName || "User").trim().slice(0, 120),
+    subject: (input.subject || "KCT PULSE Feedback").trim().slice(0, 120),
+    replyText,
+    originalMessage: (input.originalMessage || "").slice(0, 3000),
+  });
 }
