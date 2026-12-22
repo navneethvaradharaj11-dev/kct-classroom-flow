@@ -1,12 +1,20 @@
 /**
  * email.server.ts
- * Server-only email delivery helper using Resend HTTP API (zero extra npm dependencies).
+ * Server-only email delivery helper supporting:
+ *   1. SMTP via nodemailer (Gmail App Password, Outlook, or custom SMTP) — preferred when configured
+ *   2. Resend HTTP API fallback (`RESEND_API_KEY`)
  *
  * Environment variables (server-only, never VITE_*):
- *   RESEND_API_KEY          API key from resend.com (3,000 free emails/month)
- *   RESEND_FROM_EMAIL       Optional sender address (defaults to "KCT PULSE <onboarding@resend.dev>")
- *   FEEDBACK_NOTIFY_EMAIL   Optional recipient override (defaults to "navneeth.25it@kct.ac.in")
+ *   SMTP_USER / GMAIL_USER            Sender email (e.g. "yourname@gmail.com")
+ *   SMTP_PASS / GMAIL_APP_PASSWORD    16-char Gmail App Password (or SMTP password)
+ *   SMTP_HOST                         Optional (auto-detected for gmail.com / outlook.com)
+ *   SMTP_PORT                         Optional (defaults to 465 for Gmail, 587 otherwise)
+ *   RESEND_API_KEY                    Optional Resend API key fallback
+ *   RESEND_FROM_EMAIL                 Optional Resend sender
+ *   FEEDBACK_NOTIFY_EMAIL             Optional recipient override (defaults to "navneeth.25it@kct.ac.in")
  */
+
+import nodemailer from "nodemailer";
 
 const DEFAULT_NOTIFY_EMAIL = "navneeth.25it@kct.ac.in";
 const DEFAULT_FROM_EMAIL = "KCT PULSE <onboarding@resend.dev>";
@@ -41,6 +49,94 @@ export interface EmailSendResult {
   error?: string;
 }
 
+function getSmtpConfig(): {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  pass: string;
+} | null {
+  const user = (process.env.SMTP_USER || process.env.GMAIL_USER || "").trim();
+  const pass = (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || "").trim();
+  if (!user || !pass) return null;
+
+  const domain = user.split("@")[1]?.toLowerCase() || "";
+  let host = (process.env.SMTP_HOST || "").trim();
+  let defaultPort = 587;
+
+  if (!host) {
+    if (domain === "gmail.com" || domain === "googlemail.com") {
+      host = "smtp.gmail.com";
+      defaultPort = 465;
+    } else if (
+      domain === "outlook.com" ||
+      domain === "hotmail.com" ||
+      domain === "live.com" ||
+      domain === "msn.com"
+    ) {
+      host = "smtp-mail.outlook.com";
+      defaultPort = 587;
+    } else {
+      host = "smtp.gmail.com";
+      defaultPort = 465;
+    }
+  }
+
+  const parsedPort = Number(process.env.SMTP_PORT || defaultPort);
+  const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : defaultPort;
+  return {
+    host,
+    port,
+    secure: port === 465,
+    user,
+    pass,
+  };
+}
+
+async function sendViaSmtp(payload: {
+  to: string;
+  replyTo?: string;
+  subject: string;
+  text: string;
+  html: string;
+}): Promise<EmailSendResult> {
+  const cfg = getSmtpConfig();
+  if (!cfg) {
+    return { sent: false, configured: false };
+  }
+
+  try {
+    const transporter = nodemailer.createTransport({
+      host: cfg.host,
+      port: cfg.port,
+      secure: cfg.secure,
+      auth: {
+        user: cfg.user,
+        pass: cfg.pass,
+      },
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
+    });
+
+    await transporter.sendMail({
+      from: `KCT PULSE <${cfg.user}>`,
+      to: payload.to,
+      replyTo: payload.replyTo,
+      subject: payload.subject,
+      text: payload.text,
+      html: payload.html,
+    });
+    return { sent: true, configured: true };
+  } catch (err) {
+    return {
+      sent: false,
+      configured: true,
+      error: err instanceof Error ? err.message.slice(0, 200) : "SMTP error",
+    };
+  }
+}
+
 async function sendViaResend(
   payload: {
     from: string;
@@ -54,7 +150,7 @@ async function sendViaResend(
 ): Promise<EmailSendResult> {
   const apiKey = (process.env.RESEND_API_KEY || "").trim();
   if (!apiKey) {
-    return { sent: false, configured: false, error: "RESEND_API_KEY is not configured." };
+    return { sent: false, configured: false, error: "No email provider configured." };
   }
 
   const controller = new AbortController();
@@ -86,16 +182,47 @@ async function sendViaResend(
   }
 }
 
+async function dispatchEmail(
+  params: {
+    to: string;
+    replyTo?: string;
+    subject: string;
+    text: string;
+    html: string;
+  },
+  fetchFn: typeof fetch = fetch,
+): Promise<EmailSendResult> {
+  const smtpResult = await sendViaSmtp(params);
+  if (smtpResult.configured) {
+    if (smtpResult.sent) return smtpResult;
+    // If SMTP failed and Resend is also configured, try Resend fallback
+    const resendKey = (process.env.RESEND_API_KEY || "").trim();
+    if (!resendKey) return smtpResult;
+  }
+
+  const fromEmail = (process.env.RESEND_FROM_EMAIL || DEFAULT_FROM_EMAIL).trim();
+  return sendViaResend(
+    {
+      from: fromEmail,
+      to: [params.to],
+      reply_to: params.replyTo,
+      subject: params.subject,
+      text: params.text,
+      html: params.html,
+    },
+    fetchFn,
+  );
+}
+
 /**
  * Sends a notification email to the developer (navneeth.25it@kct.ac.in) whenever
- * a user submits feedback, with `reply_to` set to the submitter's email.
+ * a user submits feedback, with `replyTo` set to the submitter's email.
  */
 export async function sendFeedbackNotificationEmail(
   params: FeedbackNotificationParams,
   fetchFn: typeof fetch = fetch,
 ): Promise<EmailSendResult> {
   const toEmail = (process.env.FEEDBACK_NOTIFY_EMAIL || DEFAULT_NOTIFY_EMAIL).trim();
-  const fromEmail = (process.env.RESEND_FROM_EMAIL || DEFAULT_FROM_EMAIL).trim();
 
   const text = [
     `New KCT PULSE Feedback Received`,
@@ -119,11 +246,10 @@ export async function sendFeedbackNotificationEmail(
     </div>
   `;
 
-  return sendViaResend(
+  return dispatchEmail(
     {
-      from: fromEmail,
-      to: [toEmail],
-      reply_to: params.email,
+      to: toEmail,
+      replyTo: params.email,
       subject: `[KCT PULSE Feedback] ${params.subject} — ${params.name}`,
       text,
       html,
@@ -140,7 +266,6 @@ export async function sendFeedbackReplyEmail(
   fetchFn: typeof fetch = fetch,
 ): Promise<EmailSendResult> {
   const replyToEmail = (process.env.FEEDBACK_NOTIFY_EMAIL || DEFAULT_NOTIFY_EMAIL).trim();
-  const fromEmail = (process.env.RESEND_FROM_EMAIL || DEFAULT_FROM_EMAIL).trim();
   const cleanSubject = params.subject.replace(/^Re:\s*/i, "");
 
   const text = [
@@ -164,11 +289,10 @@ export async function sendFeedbackReplyEmail(
     </div>
   `;
 
-  return sendViaResend(
+  return dispatchEmail(
     {
-      from: fromEmail,
-      to: [params.to],
-      reply_to: replyToEmail,
+      to: params.to,
+      replyTo: replyToEmail,
       subject: `Re: ${cleanSubject} — KCT PULSE`,
       text,
       html,
