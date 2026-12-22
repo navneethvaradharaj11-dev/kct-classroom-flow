@@ -229,6 +229,15 @@ type ContactMessageRow = {
   message: string;
   user_id: string | null;
   status: string;
+  reply_message?: string | null;
+  replied_at?: string | null;
+  replied_by?: string | null;
+};
+
+type LocalFeedbackReply = {
+  reply_message: string;
+  replied_at: string;
+  replied_by: string;
 };
 
 function formatSubmissionDate(isoString: string): { dateStr: string; timeStr: string; fullStr: string } {
@@ -282,6 +291,26 @@ function DeveloperDashboard() {
   );
   const [replyDraft, setReplyDraft] = useState("");
   const [sendingReply, setSendingReply] = useState(false);
+  const [feedbackReplies, setFeedbackReplies] = useState<Record<string, LocalFeedbackReply>>(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const raw = localStorage.getItem("kct_feedback_replies");
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const getMessageReply = (msg: ContactMessageRow): LocalFeedbackReply | null => {
+    if (msg.reply_message && msg.reply_message.trim()) {
+      return {
+        reply_message: msg.reply_message,
+        replied_at: msg.replied_at || msg.created_at,
+        replied_by: msg.replied_by || "navneeth.25it@kct.ac.in",
+      };
+    }
+    return feedbackReplies[msg.id] ?? null;
+  };
   const [deletingMessage, setDeletingMessage] = useState<ContactMessageRow | null>(null);
   const [isDeletingMessage, setIsDeletingMessage] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
@@ -1867,6 +1896,7 @@ function DeveloperDashboard() {
       const res = await sendFeedbackReplyServerFn({
         data: {
           authToken: token,
+          messageId: selectedContactMessage.id,
           to: selectedContactMessage.email,
           toName: selectedContactMessage.name,
           subject: selectedContactMessage.subject || "KCT PULSE Feedback",
@@ -1876,6 +1906,28 @@ function DeveloperDashboard() {
       });
 
       if (res.sent) {
+        const replyRecord: LocalFeedbackReply = {
+          reply_message: text,
+          replied_at: res.repliedAt || new Date().toISOString(),
+          replied_by: res.repliedBy || auth.currentUser?.email || "navneeth.25it@kct.ac.in",
+        };
+        setFeedbackReplies((prev) => {
+          const next = { ...prev, [selectedContactMessage.id]: replyRecord };
+          try {
+            localStorage.setItem("kct_feedback_replies", JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+        setContactMessages((prev) =>
+          prev.map((m) =>
+            m.id === selectedContactMessage.id ? { ...m, status: "read", ...replyRecord } : m,
+          ),
+        );
+        setSelectedContactMessage((prev) =>
+          prev && prev.id === selectedContactMessage.id
+            ? { ...prev, status: "read", ...replyRecord }
+            : prev,
+        );
         toast.success(`Reply sent to ${selectedContactMessage.email}!`);
         addAuditLog(
           `Replied by email to ${selectedContactMessage.email} (${selectedContactMessage.id.slice(0, 8)})`,
@@ -1886,7 +1938,6 @@ function DeveloperDashboard() {
           await handleUpdateMessageStatus(selectedContactMessage.id, "read");
         }
         setReplyDraft("");
-        setSelectedContactMessage(null);
       } else {
         window.open(buildMailtoReplyUrl(selectedContactMessage, text), "_blank", "noopener,noreferrer");
         toast.info(
@@ -7247,6 +7298,7 @@ function DeveloperDashboard() {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {contactMessages.map((msg) => {
                     const { dateStr, timeStr } = formatSubmissionDate(msg.created_at);
+                    const replyInfo = getMessageReply(msg);
                     return (
                       <div
                         key={msg.id}
@@ -7269,11 +7321,21 @@ function DeveloperDashboard() {
                                   title="Unread"
                                 />
                               )}
+                              {replyInfo && (
+                                <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-400 shrink-0">
+                                  Replied
+                                </span>
+                              )}
                             </div>
                             <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono truncate">
                               <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
                               <span className="truncate">{msg.email}</span>
                             </div>
+                            {replyInfo && (
+                              <p className="text-[11px] text-emerald-400/90 line-clamp-1 pt-0.5">
+                                ↳ Replied: {replyInfo.reply_message}
+                              </p>
+                            )}
                           </div>
 
                           <Button
@@ -7635,6 +7697,28 @@ function DeveloperDashboard() {
                         </span>
                       </div>
                     </div>
+
+                    {/* Sent Reply History (if replied) */}
+                    {(() => {
+                      const replyInfo = getMessageReply(selectedContactMessage);
+                      if (!replyInfo) return null;
+                      return (
+                        <div className="bg-emerald-500/[0.06] border border-emerald-500/30 rounded-xl p-3.5 space-y-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-bold text-emerald-400 uppercase text-[10px] tracking-wider flex items-center gap-1.5">
+                              <CheckCircle2 className="h-3 w-3 shrink-0" /> Sent Reply (
+                              {replyInfo.replied_by})
+                            </span>
+                            <span className="text-[10px] font-mono text-muted-foreground">
+                              {new Date(replyInfo.replied_at).toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="text-xs text-foreground whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
+                            {replyInfo.reply_message}
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* Direct Email Reply Box */}
                     <div className="bg-card/55 border border-border/70 rounded-xl p-3.5 space-y-2.5 min-w-0">

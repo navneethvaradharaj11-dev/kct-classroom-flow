@@ -9,6 +9,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import type {
   FeedbackReplyInput,
+  FeedbackReplyOutput,
   FeedbackSubmissionInput,
   FeedbackSubmissionOutput,
 } from "./feedback-handler.server";
@@ -45,7 +46,7 @@ export const submitFeedbackServerFn = createServerFn({ method: "POST" })
 
 export const sendFeedbackReplyServerFn = createServerFn({ method: "POST" })
   .validator((data: FeedbackReplyInput & { authToken: string }) => data)
-  .handler(async ({ data }): Promise<EmailSendResult> => {
+  .handler(async ({ data }): Promise<FeedbackReplyOutput> => {
     const [{ setResponseStatus }, handlerModule] = await Promise.all([
       import("@tanstack/react-start/server"),
       import("./feedback-handler.server"),

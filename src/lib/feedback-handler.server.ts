@@ -297,6 +297,7 @@ export async function handleFeedbackSubmission(
 }
 
 export interface FeedbackReplyInput {
+  messageId?: string;
   to: string;
   toName: string;
   subject: string;
@@ -304,10 +305,15 @@ export interface FeedbackReplyInput {
   originalMessage: string;
 }
 
+export interface FeedbackReplyOutput extends EmailSendResult {
+  repliedAt?: string;
+  repliedBy?: string;
+}
+
 export async function handleFeedbackReply(
   input: FeedbackReplyInput,
   headers: { get: (name: string) => string | null | undefined },
-): Promise<EmailSendResult> {
+): Promise<FeedbackReplyOutput> {
   const authHeader = headers.get("authorization") || headers.get("Authorization");
   const {
     AuthError,
@@ -353,11 +359,53 @@ export async function handleFeedbackReply(
     throw new FeedbackSubmissionError(400, "Reply message must be between 2 and 5000 characters.");
   }
 
-  return sendFeedbackReplyEmail({
+  const sendRes = await sendFeedbackReplyEmail({
     to,
     toName: (input.toName || "User").trim().slice(0, 120),
     subject: (input.subject || "KCT PULSE Feedback").trim().slice(0, 120),
     replyText,
     originalMessage: (input.originalMessage || "").slice(0, 3000),
   });
+
+  if (!sendRes.sent) {
+    return sendRes;
+  }
+
+  const repliedAt = new Date().toISOString();
+  const repliedBy = (identity.email || "navneeth.25it@kct.ac.in").trim();
+
+  if (input.messageId) {
+    try {
+      const env = process.env as Record<string, string | undefined>;
+      const supabaseUrl = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || "").trim();
+      const serviceRoleKey = (env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+      if (supabaseUrl && serviceRoleKey) {
+        const { createClient } = await import("@supabase/supabase-js");
+        const admin = createClient(supabaseUrl, serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        const { error: updateErr } = await admin
+          .from("contact_messages")
+          .update({
+            status: "read",
+            reply_message: replyText,
+            replied_at: repliedAt,
+            replied_by: repliedBy,
+          } as Record<string, unknown>)
+          .eq("id", input.messageId);
+        if (updateErr) {
+          // If reply columns are not yet migrated, still mark as read
+          await admin.from("contact_messages").update({ status: "read" }).eq("id", input.messageId);
+        }
+      }
+    } catch {
+      // Non-fatal: email was already sent successfully
+    }
+  }
+
+  return {
+    ...sendRes,
+    repliedAt,
+    repliedBy,
+  };
 }
