@@ -98,14 +98,16 @@ The project includes thorough technical and governance documentation located in 
 - **KCT SHIELD WAF Console (`/dashboard/developer-waf`):** Dedicated security monitoring console with authorized administrator authentication, Token Bucket rate limiting, packet inspection, firewall rule engine, and real-time threat telemetry (legacy `/developer-waf` automatically redirects to `/dashboard/developer-waf`).
 - **Layered Defense Telemetry:** Behavioral anomaly detection, rapid response velocity traps, and rate limiting metrics.
 - **Edge Security Headers:** Strict CSP, HSTS, X-Content-Type-Options, and frame ancestor restrictions.
-- **Feedback & Support Pipeline:** Internal database-backed contact messages stored in Supabase with anti-abuse honeypots and rate limiting.
+- **Feedback, Email Notifications & In-Portal Replies:** Internal database-backed contact messages stored in Supabase with anti-abuse honeypots, rate limiting, automatic **SMTP / Resend** email forwarding (`Reply-To` set to sender), and **in-portal Reply History** inside the Developer Console.
 
-### 👨‍💻 7. Developer Telemetry & Faculty Monitoring (`/developer`)
+### 👨‍💻 7. Developer Telemetry & Faculty Monitoring (`/dashboard/developer`)
 - **Gated Access:** Protected by authorized developer credential verification and `public.is_platform_admin()` database role verification.
+- **High-Performance Telemetry Engine:** Uses **Primary Key keyset pagination** (zero `OFFSET` / zero `57014` timeouts), pre-indexed `O(1)` lookup `Map`s, `useDeferredValue` search, 100-row DOM capping, and 2s batched realtime updates.
 - **Real-Time Login Telemetry:** Comprehensive audit trail of faculty logins, devices, browsers, and session durations.
-- **System Health Diagnostics:** Live Supabase database ping latencies, channel subscription metrics, and authentication breakdown.
+- **System Health Diagnostics:** Live Supabase database ping latencies, channel subscription metrics, 3-provider AI key diagnostics, and authentication breakdown.
 - **Failed Access Telemetry & Safe Purge:** Tracks failed developer portal access attempts with concurrency-safe advisory lock rate limiting, and an admin-only purge action compatible with PostgreSQL `safeupdate` guards.
 - **Faculty Session Drill-Down & Reports:** Clickable faculty profiles that dynamically open complete session archives, student headcounts, question inventories, and direct report download capabilities.
+- **Direct Feedback Replies:** Reply to user feedback straight from the Contact Message modal (sent via Gmail SMTP / Resend, with `Sent Reply` badges and reply history synced in the portal).
 - **Global Multi-Entity Search:** Unified search bar instantly filtering across lecture titles, session shortcodes, faculty names, and student query strings.
 
 ### 📈 8. Analytical Reports & Exports (`/dashboard/reports`)
@@ -151,15 +153,15 @@ graph LR
 ```
 
 - **3 Active Verified Providers:** Google Gemini (`gemini-2.5-flash`), Groq (`openai/gpt-oss-120b`), and NVIDIA NIM (`nvidia/nemotron-3.5-lightning-30b-a3b`) with automated health checking and real-time round-robin failover.
-- **AI Question Generator:** Auto-generates high-level Bloom's Taxonomy questions across four complexity levels with automated distractors from course PDF/DOCX uploads.
+- **AI Question Generator & Free OCR:** Auto-generates grounded Bloom's Taxonomy questions from PDF, Word (`.docx`), Excel, Text, and scanned PDFs/images using client-side **Tesseract.js OCR**.
 
 ### 📚 Local Repository Knowledge-Based Chatbot (`<ChatBot />`)
-KCT PULSE replaces external third-party chatbot APIs with an entirely self-contained, locally indexed knowledge engine (`src/lib/chatbot/knowledge-engine.ts`) operating directly over 16 repository-maintained knowledge modules (`src/data/chatbot/knowledge/`):
+KCT PULSE replaces external third-party chatbot APIs with an entirely self-contained, locally indexed knowledge engine (`src/lib/chatbot/knowledge-engine.ts`) operating directly over repository-maintained knowledge modules (`src/data/chatbot/knowledge/`) and a downloadable Word `.docx` knowledge base (`/kct-pulse-knowledge-base.docx`):
 - **100% Repository-Maintained Knowledge:** Answers questions exclusively from verified code paths, routes, scoring formulas, and platform policies.
 - **Zero External AI Calls:** Executes with zero network calls to Gemini, Groq, OpenAI, or external embedding servers—ensuring zero API billing, zero latency (<5ms), complete privacy, and offline operational capability.
 - **In-Memory Search Engine:** Client-side inverted index featuring term tokenization, suffix normalization, stop-word elimination, semantic synonym expansion, and multi-tiered relevance scoring.
 - **Strict Fallback Safeguard:** Unambiguously returns the standardized institutional fallback message whenever relevance confidence is insufficient, preventing AI hallucinations.
-- **Interactive Assistant UI:** Suggested prompt chips, source reference tags (`📚 Sources: [Title]`), one-click answer clipboard copy, typing indicators, and conversation history clearing.
+- **Interactive Assistant UI:** 3-second knowledge-base analyzing indicator, concise paragraph answers, suggested prompt chips, one-click answer clipboard copy, `.docx` knowledge-base download, and conversation history clearing.
 
 ### Exam Integrity & Proctoring (`src/hooks/use-exam-integrity.ts`)
 - **Tab Switching Detection:** Logs and counts student backgrounding and tab departure events.
@@ -201,9 +203,9 @@ graph TD
     end
 
     subgraph Multi-Model AI Cloud
-        I[NVIDIA NIM Cloud]
-        J[Groq Llama 3.3]
-        K[Google Gemini 2.5]
+        I[Google Gemini 2.5]
+        J[Groq gpt-oss-120b]
+        K[NVIDIA NIM Cloud]
     end
 
     A -->|Route & Page Render| D
@@ -278,7 +280,7 @@ $$ LANGUAGE sql STABLE;
 | `/developer-waf` | Legacy redirect to `/dashboard/developer-waf` | Redirect |
 | `/join/$code` | Student Participation Screen (Polls, Word Clouds, Quizzes) | Public (Students) |
 | `/embed/$code` | Projector Embed View for PowerPoint & Google Slides | Public (Embedded) |
-| `/developer` / `/dashboard/developer` | System Telemetry, Login Audit Trail, 4 AI Provider Diagnostics & Health | Verified @kct.ac.in administrator |
+| `/developer` / `/dashboard/developer` | System Telemetry, Login Audit Trail, 3 AI Provider Diagnostics, Feedback Replies & Health | Verified `@kct.ac.in` administrator |
 
 ---
 
@@ -324,7 +326,7 @@ VITE_FIREBASE_STORAGE_BUCKET="kct-classroom-flow.appspot.com"
 VITE_FIREBASE_MESSAGING_SENDER_ID="123456789"
 VITE_FIREBASE_APP_ID="1:123456789:web:abcdef"
 
-# 4 Active Multi-Provider AI Inference Keys (SERVER-ONLY / Edge Serverless)
+# 3 Active Multi-Provider AI Inference Keys (SERVER-ONLY / Edge Serverless)
 # Never prefix AI keys with VITE_: Vite inlines VITE_* variables into the browser bundle.
 # Each variable accepts one key or a comma-separated list for failover.
 # Default models:
@@ -335,7 +337,14 @@ GROQ_API_KEYS="gsk_..."
 GEMINI_API_KEYS="AIzaSy..."
 NVIDIA_API_KEYS="nvapi-..."
 AI_PROVIDER_ORDER="gemini,groq,nvidia"   # optional custom failover sequence
-FIREBASE_PROJECT_ID="kct-classroom-flow"           # used to verify Firebase ID tokens
+FIREBASE_PROJECT_ID="kct-classroom-flow" # used to verify Firebase ID tokens
+SUPABASE_SERVICE_ROLE_KEY="sb_secret_..." # server-only admin persistence
+
+# Feedback Email Notifications & Direct Replies (SERVER-ONLY)
+SMTP_USER="your_sender@gmail.com"
+SMTP_PASS="your_16_char_app_password"
+FEEDBACK_NOTIFY_EMAIL="navneeth.25it@kct.ac.in"
+RESEND_API_KEY="re_..."                  # optional fallback if SMTP is not set
 ```
 
 ### 3. Verify TypeScript & Build
