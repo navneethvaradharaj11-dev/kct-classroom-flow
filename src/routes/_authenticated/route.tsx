@@ -82,6 +82,12 @@ function AuthenticatedLayout() {
       } catch (logErr) {
         console.error("Failed to log logout during inactivity timeout:", logErr);
       }
+      try {
+        const { logoutSessionServerFn } = await import("@/lib/auth-server");
+        await logoutSessionServerFn();
+      } catch {
+        // Ignore if session cookie is absent (e.g. SSO-only session)
+      }
       await signOut(auth);
       toast.info("Session expired due to inactivity. Please sign in again.");
       navigate({ to: "/auth" });

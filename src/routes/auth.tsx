@@ -240,12 +240,26 @@ function AuthPage() {
     e.preventDefault();
     setLoading(true);
     try {
+      const { registerPasswordServerFn, loginPasswordServerFn } = await import("@/lib/auth-server");
       if (mode === "signup") {
         // Only allow institutional KCT email addresses for faculty accounts
         if (!isKctEmail(email)) {
           toast.error("Please use your KCT institutional email (e.g. name@kct.ac.in).");
           setLoading(false);
           return;
+        }
+        if (password.length < 10 || password.length > 200) {
+          toast.error("Password must be between 10 and 200 characters.");
+          setLoading(false);
+          return;
+        }
+        const sessionRes = await registerPasswordServerFn({
+          data: { email, password, fullName },
+        });
+        if (sessionRes?.csrfToken) {
+          try {
+            sessionStorage.setItem("kct_csrf_token", sessionRes.csrfToken);
+          } catch {}
         }
         const result = await createUserWithEmailAndPassword(auth, email, password);
         await updateProfile(result.user, { displayName: fullName });
@@ -256,6 +270,14 @@ function AuthPage() {
         toast.success("Account created successfully!");
         navigate({ to: "/dashboard" });
       } else {
+        const sessionRes = await loginPasswordServerFn({
+          data: { email, password },
+        });
+        if (sessionRes?.csrfToken) {
+          try {
+            sessionStorage.setItem("kct_csrf_token", sessionRes.csrfToken);
+          } catch {}
+        }
         const result = await signInWithEmailAndPassword(auth, email, password);
         await syncUserProfile(result.user);
         navigate({ to: "/dashboard" });
